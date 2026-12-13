@@ -3,88 +3,111 @@
 @section('title', 'Онлайн-чат с посетителями')
 
 @section('content')
-<div class="space-y-6">
-    @if (session('status'))
-        <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-700">
-            {{ session('status') }}
-        </div>
-    @endif
-
-    <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden flex flex-col md:flex-row" style="min-height: 540px;">
-        <div class="w-full md:w-1/3 border-b md:border-b-0 md:border-r border-slate-200 flex flex-col shrink-0">
-            <div class="p-4 border-b border-slate-100 bg-slate-50">
-                <h3 class="text-sm font-bold text-slate-900">Диалоги ({{ $chats->count() }})</h3>
-                <p class="text-[11px] text-slate-400 mt-0.5">Обращения посетителей с сайта</p>
+    <div class="space-y-4">
+        @if (session('status'))
+            <div style="padding: 14px 20px; background-color: #ECFDF5; border: 1px solid #A7F3D0; color: #065F46;"
+                class="rounded-xl text-sm font-semibold flex items-center gap-2.5 shadow-2xs">
+                <span>✓</span>
+                <span>{{ session('status') }}</span>
             </div>
+        @endif
 
-            <div class="divide-y divide-slate-100 overflow-y-auto flex-1">
-                @forelse($chats as $sessionId => $messages)
-                    @php
-                        $guestName = $messages->where('sender_type', 'guest')->first()->sender_name ?? 'Посетитель';
-                        $lastMessage = $messages->last();
-                        $isActive = $activeSession === $sessionId;
-                    @endphp
-                    <a href="{{ route('operator.chat', ['session' => $sessionId]) }}"
-                       class="block p-4 transition {{ $isActive ? 'bg-sky-50 border-l-4 border-sky-600' : 'hover:bg-slate-50' }}">
-                        <div class="flex items-center justify-between gap-2">
-                            <span class="text-xs font-bold text-slate-900 truncate">{{ $guestName }}</span>
-                            <span class="text-[10px] text-slate-400 shrink-0">{{ $lastMessage->created_at->format('H:i') }}</span>
-                        </div>
-                        <p class="text-xs text-slate-500 truncate mt-1">{{ $lastMessage->message }}</p>
-                    </a>
-                @empty
-                    <div class="p-6 text-center text-xs text-slate-400">
-                        Пока нет ни одного обращения в чат.
-                    </div>
-                @endforelse
-            </div>
-        </div>
-
-        <div class="w-full md:w-2/3 flex flex-col justify-between bg-slate-50">
-            @if($activeSession && $activeMessages->isNotEmpty())
-                @php
-                    $currentGuest = $activeMessages->where('sender_type', 'guest')->first()->sender_name ?? 'Посетитель';
-                @endphp
-
-                <div class="px-6 py-4 bg-white border-b border-slate-100 flex items-center justify-between">
-                    <div>
-                        <h4 class="text-sm font-bold text-slate-900">{{ $currentGuest }}</h4>
-                        <p class="text-[11px] text-slate-400">ID сессии: {{ substr($activeSession, 0, 12) }}...</p>
-                    </div>
-                    <a href="{{ route('operator.chat', ['session' => $activeSession]) }}" class="text-xs font-medium text-sky-600 hover:underline">
-                        Обновить диалог ↻
-                    </a>
+        <div style="display: grid; grid-template-columns: 320px minmax(0, 1fr); height: calc(100vh - 150px); min-height: 520px;"
+            class="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+            <div class="border-r border-slate-200 flex flex-col bg-white overflow-hidden">
+                <div class="p-4 border-b border-slate-100">
+                    <h3 class="text-sm font-bold text-slate-900">Диалоги ({{ $chats->count() }})</h3>
+                    <p class="text-[11px] text-slate-400 mt-0.5">Обращения с сайта и кабинетов</p>
                 </div>
 
-                <div class="p-6 space-y-3 overflow-y-auto flex-1" style="max-height: 380px;">
-                    @foreach($activeMessages as $msg)
-                        <div class="flex {{ $msg->sender_type === 'operator' ? 'justify-end' : 'justify-start' }}">
-                            <div class="px-4 py-2.5 rounded-2xl text-xs shadow-sm {{ $msg->sender_type === 'operator' ? 'bg-sky-600 text-white' : 'bg-white border border-slate-200 text-slate-800' }}" style="max-width: 75%;">
-                                <div class="flex items-center justify-between gap-4 text-[10px] opacity-75 mb-1">
-                                    <span>{{ $msg->sender_name }}</span>
-                                    <span>{{ $msg->created_at->format('H:i') }}</span>
+                <div class="divide-y divide-slate-100 overflow-y-auto overflow-x-hidden flex-1">
+                    @forelse($chats as $sessionId => $messages)
+                        @php
+                            $guestName = optional($messages->where('sender_type', 'guest')->first())->sender_name ?? 'Посетитель';
+                            $lastMessage = $messages->last();
+                            $isActive = $activeSession === $sessionId;
+                        @endphp
+                        <div id="chat-item-{{ $sessionId }}"
+                            style="{{ $isActive ? 'background-color: #F0F9FF; border-left: 3px solid #0284C7;' : '' }}"
+                            class="op-chat-item flex items-center justify-between gap-2 px-4 py-3.5 hover:bg-slate-50 transition cursor-pointer">
+                            <div onclick="switchOperatorChat('{{ $sessionId }}', '{{ addslashes($guestName) }}')"
+                                class="min-w-0 flex-1 block">
+                                <div class="flex items-center justify-between gap-2">
+                                    <span class="text-xs font-bold text-slate-900 truncate">{{ $guestName }}</span>
+                                    <span
+                                        class="text-[10px] text-slate-400 shrink-0">{{ optional($lastMessage?->created_at)->format('H:i') ?? '' }}</span>
                                 </div>
-                                <p class="leading-relaxed">{{ $msg->message }}</p>
+                                <p class="text-xs text-slate-500 truncate mt-1">{{ $lastMessage?->message ?? '' }}</p>
                             </div>
-                        </div>
-                    @endforeach
-                </div>
 
-                <form action="{{ route('operator.chat.reply') }}" method="POST" class="p-4 bg-white border-t border-slate-200 flex items-center gap-3">
-                    @csrf
-                    <input type="hidden" name="session_id" value="{{ $activeSession }}">
-                    <input type="text" name="message" required autofocus placeholder="Введите ответ посетителю..." class="flex-1 text-sm rounded-xl border-slate-300 focus:ring-sky-500 focus:border-sky-500">
-                    <button type="submit" class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold rounded-xl transition shrink-0">
-                        Отправить ➤
-                    </button>
-                </form>
-            @else
-                <div class="flex-1 flex flex-col items-center justify-center text-center p-8">
-                    <p class="text-sm font-bold text-slate-700">Выберите диалог слева</p>
-                    <p class="text-xs text-slate-400 mt-1">Здесь появится история переписки с посетителем сайта.</p>
+                            <button type="button"
+                                onclick="ajaxDeleteChat(this, '{{ route('operator.chat.destroy', $sessionId) }}', '{{ csrf_token() }}')"
+                                title="Удалить чат" class="del-chat-btn shrink-0 ml-1">
+                                <svg class="icon-cross w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                </svg>
+                                <svg class="icon-trash w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
+                                    viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round"
+                                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                            </button>
+                        </div>
+                    @empty
+                        <div class="p-6 text-center text-xs text-slate-400">
+                            Обращений пока нет.
+                        </div>
+                    @endforelse
                 </div>
-            @endif
+            </div>
+
+            <div class="flex flex-col justify-between bg-slate-50/60 overflow-hidden min-w-0">
+                @if($activeSession && $activeMessages->isNotEmpty())
+                    @php
+                        $currentGuest = optional($activeMessages->where('sender_type', 'guest')->first())->sender_name ?? 'Посетитель';
+                    @endphp
+
+                    <div class="px-6 py-4 bg-white border-b border-slate-200 flex items-center justify-between">
+                        <h4 id="op-active-guest-name" class="text-sm font-bold text-slate-900 truncate">{{ $currentGuest }}</h4>
+                    </div>
+
+                    <div id="operator-chat-feed" data-session="{{ $activeSession }}" data-count="{{ $activeMessages->count() }}"
+                        class="p-6 overflow-y-auto flex-1">
+                        @foreach($activeMessages as $msg)
+                            @php $isOp = ($msg->sender_type === 'operator'); @endphp
+                            <div style="margin-bottom: 12px;" class="flex {{ $isOp ? 'justify-end' : 'justify-start' }}">
+                                <div style="max-width: 70%;"
+                                    class="px-4 py-3 rounded-2xl text-xs {{ $isOp ? 'bg-sky-600 text-white' : 'bg-white border border-slate-200 text-slate-800' }}">
+                                    <div class="flex items-center justify-between gap-4 text-[10px] opacity-75 mb-1">
+                                        <span class="font-semibold">{{ $msg->sender_name }}</span>
+                                        <span>{{ $msg->created_at?->format('H:i') ?? '' }}</span>
+                                    </div>
+                                    <p class="leading-relaxed break-words">{{ $msg->message }}</p>
+                                </div>
+                            </div>
+                        @endforeach
+                    </div>
+
+                    <form id="op-reply-form" onsubmit="sendOperatorReply(event)"
+                        data-reply-url="{{ route('operator.chat.reply') }}" data-csrf="{{ csrf_token() }}" autocomplete="off"
+                        class="p-4 bg-white border-t border-slate-200 flex items-center gap-3">
+                        <input type="text" id="op-reply-input" autocomplete="off" autofocus placeholder="Написать сообщение..."
+                            class="flex-1 text-xs rounded-xl border-slate-200 px-4 py-2.5 focus:ring-sky-500 focus:border-sky-500">
+                        <button type="submit"
+                            class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold rounded-xl transition shrink-0">
+                            Отправить ➤
+                        </button>
+                    </form>
+
+
+                @else
+                    <div class="flex-1 flex flex-col items-center justify-center text-center p-8">
+                        <p class="text-sm font-bold text-slate-700">Выберите чат слева</p>
+                        <p class="text-xs text-slate-400 mt-1">Нажмите на диалог с пользователем, чтобы открыть переписку.</p>
+                    </div>
+                @endif
+            </div>
         </div>
     </div>
-</div>
 @endsection

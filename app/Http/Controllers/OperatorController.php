@@ -58,7 +58,7 @@ class OperatorController extends Controller
         $appointment->update(['status' => 'scheduled']);
         return redirect()->route('operator.dashboard')->with('status', 'Запись подтверждена.');
     }
-        public function chat(Request $request)
+    public function chat(Request $request)
     {
         $chats = \App\Models\ChatMessage::orderBy('id')->get()->groupBy('session_id');
         $activeSession = $request->query('session') ?? $chats->keys()->first();
@@ -66,5 +66,4 @@ class OperatorController extends Controller
 
         return view('operator.chat', compact('chats', 'activeSession', 'activeMessages'));
     }
-
 }

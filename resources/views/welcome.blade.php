@@ -6,17 +6,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>МедКеа Клиника</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
+    <link rel="stylesheet" href="{{ asset('css/clinic.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/clinic.css') }}">
 </head>
 
 <body x-data="{ bookingModal: false }" @keydown.escape.window="bookingModal = false"
     class="bg-slate-50 text-slate-900 font-sans antialiased">
-
     <header class="bg-white border-b border-slate-200 sticky top-0 z-50">
         <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
             <a href="/" class="flex items-center space-x-3">
                 <div
                     class="w-8 h-8 bg-sky-600 rounded-lg flex items-center justify-center text-white font-bold text-lg">
-                    +</div>
+                    <img src="{{ asset('icons/Clinic mark.svg') }}" alt="МедКеа" class="w-8 h-8 shrink-0">
+                </div>
                 <div>
                     <span class="font-bold text-lg text-slate-900 block leading-none">МедКеа</span>
                     <span class="text-[10px] tracking-widest text-slate-400 uppercase">Клиника</span>
@@ -24,8 +26,8 @@
             </a>
 
             <nav class="hidden md:flex items-center space-x-8 text-sm font-medium text-slate-600">
-                <a href="#specialties" class="hover:text-sky-600">Специалисты</a>
-                <a href="#specialties" class="hover:text-sky-600">Направления</a>
+                <a href="#medical" class="hover:text-sky-600">Специалисты</a>
+                <a href="#medical-specialty" class="hover:text-sky-600">Направления</a>
                 <a href="#doctors" class="hover:text-sky-600">Наши врачи</a>
                 <a href="#contacts" class="hover:text-sky-600">Контакты</a>
             </nav>
@@ -84,7 +86,6 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
                                 d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                         </svg>
-                        <span class="text-xs font-medium">Заглушка фото врача</span>
                     </div>
                     <div class="absolute -bottom-4 -left-4 bg-white p-4 rounded-xl shadow-md border border-slate-100">
                         <div class="flex text-amber-400 text-xs mb-1">★★★★★</div>
@@ -96,7 +97,9 @@
             <form action="#doctors" method="GET"
                 class="mt-14 bg-white p-3 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-3">
                 <div class="md:col-span-5 flex items-center px-3 border-b md:border-b-0 md:border-r border-slate-100">
-                    <input type="text" name="search" placeholder="Поиск врача, специальности или услуги..."
+                    <input type="text" name="search" autocomplete="off"
+                        placeholder="Поиск врача, специальности или услуги..." onfocus="this.placeholder=''"
+                        onblur="if(this.value==='') this.placeholder='Поиск врача, специальности или услуги...'"
                         class="w-full text-sm border-none focus:ring-0 text-slate-700 placeholder-slate-400">
                 </div>
                 <div class="md:col-span-3 flex items-center px-2 border-b md:border-b-0 md:border-r border-slate-100">
@@ -125,51 +128,71 @@
             </form>
         </div>
     </section>
-    <section id="specialties" class="py-12 max-w-7xl mx-auto px-6">
-        <div class="flex items-end justify-between mb-6">
-            <div>
-                <h2 class="text-2xl font-bold text-slate-900">Забота на каждом этапе жизни</h2>
-                <p class="text-sm text-slate-500 mt-1">Выберите нужное медицинское направление</p>
+    <section id="pecialties" class="py-12 max-w-7xl mx-auto px-6">
+        <div id="medical-specialty">
+            <div class="flex items-end justify-between mb-6">
+                <div>
+                    <h2 class="text-2xl font-bold text-slate-900">Забота на каждом этапе жизни</h2>
+                    <p class="text-sm text-slate-500 mt-1">Выберите нужное медицинское направление</p>
+                </div>
+                <a href="#doctors" class="text-sm font-medium text-sky-600 hover:text-sky-700">Все направления →</a>
             </div>
-            <a href="#doctors" class="text-sm font-medium text-sky-600 hover:text-sky-700">Все направления →</a>
         </div>
 
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-            <a href="#doctors"
-                class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
-                <div class="flex justify-between items-start mb-4">
-                    <span class="font-semibold text-slate-900 group-hover:text-sky-600">Кардиология</span>
-                    <span class="text-slate-400 group-hover:text-sky-600">↗</span>
-                </div>
-                <p class="text-xs text-slate-500">Диагностика и лечение сердечно-сосудистой системы</p>
-            </a>
+        <div id="medical">
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                <a href="#doctors"
+                    class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="w-10 h-10 rounded-lg bg-sky-50 flex items-center justify-center">
+                            <img src="{{ asset('icons/cardiology.svg') }}" alt="Кардиология" class="w-5 h-5">
+                        </div>
+                        <img src="{{ asset('icons/arrow-up-right.svg') }}" alt=""
+                            class="w-4 h-4 opacity-40 group-hover:opacity-100">
+                    </div>
+                    <h3 class="font-semibold text-slate-900 group-hover:text-sky-600">Кардиология</h3>
+                    <p class="text-xs text-slate-500 mt-1">Диагностика и лечение сердечно-сосудистой системы</p>
+                </a>
 
-            <a href="#doctors"
-                class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
-                <div class="flex justify-between items-start mb-4">
-                    <span class="font-semibold text-slate-900 group-hover:text-sky-600">Стоматология</span>
-                    <span class="text-slate-400 group-hover:text-sky-600">↗</span>
-                </div>
-                <p class="text-xs text-slate-500">Здоровая и красивая улыбка без боли</p>
-            </a>
+                <a href="#doctors"
+                    class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="w-10 h-10 rounded-lg bg-sky-50 flex items-center justify-center">
+                            <img src="{{ asset('icons/dentistry.svg') }}" alt="Стоматология" class="w-5 h-5">
+                        </div>
+                        <img src="{{ asset('icons/arrow-up-right.svg') }}" alt=""
+                            class="w-4 h-4 opacity-40 group-hover:opacity-100">
+                    </div>
+                    <h3 class="font-semibold text-slate-900 group-hover:text-sky-600">Стоматология</h3>
+                    <p class="text-xs text-slate-500 mt-1">Здоровая и красивая улыбка без боли</p>
+                </a>
 
-            <a href="#doctors"
-                class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
-                <div class="flex justify-between items-start mb-4">
-                    <span class="font-semibold text-slate-900 group-hover:text-sky-600">Терапия</span>
-                    <span class="text-slate-400 group-hover:text-sky-600">↗</span>
-                </div>
-                <p class="text-xs text-slate-500">Первичный осмотр и комплексная забота</p>
-            </a>
+                <a href="#doctors"
+                    class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="w-10 h-10 rounded-lg bg-sky-50 flex items-center justify-center">
+                            <img src="{{ asset('icons/therapy.svg') }}" alt="Терапия" class="w-5 h-5">
+                        </div>
+                        <img src="{{ asset('icons/arrow-up-right.svg') }}" alt=""
+                            class="w-4 h-4 opacity-40 group-hover:opacity-100">
+                    </div>
+                    <h3 class="font-semibold text-slate-900 group-hover:text-sky-600">Терапия</h3>
+                    <p class="text-xs text-slate-500 mt-1">Первичный осмотр и комплексная забота</p>
+                </a>
 
-            <a href="#doctors"
-                class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
-                <div class="flex justify-between items-start mb-4">
-                    <span class="font-semibold text-slate-900 group-hover:text-sky-600">Педиатрия</span>
-                    <span class="text-slate-400 group-hover:text-sky-600">↗</span>
-                </div>
-                <p class="text-xs text-slate-500">Бережное лечение самых маленьких пациентов</p>
-            </a>
+                <a href="#doctors"
+                    class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
+                    <div class="flex justify-between items-start mb-4">
+                        <div class="w-10 h-10 rounded-lg bg-sky-50 flex items-center justify-center">
+                            <img src="{{ asset('icons/pediatrics.svg') }}" alt="Педиатрия" class="w-5 h-5">
+                        </div>
+                        <img src="{{ asset('icons/arrow-up-right.svg') }}" alt=""
+                            class="w-4 h-4 opacity-40 group-hover:opacity-100">
+                    </div>
+                    <h3 class="font-semibold text-slate-900 group-hover:text-sky-600">Педиатрия</h3>
+                    <p class="text-xs text-slate-500 mt-1">Бережное лечение самых маленьких пациентов</p>
+                </a>
+            </div>
         </div>
     </section>
 
@@ -190,7 +213,6 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
                             d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                     </svg>
-                    <span class="text-xs">Заглушка фото</span>
                 </div>
                 <div class="p-5">
                     <h3 class="font-bold text-slate-900 text-base">Врач Специалист №1</h3>
@@ -216,7 +238,6 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
                             d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                     </svg>
-                    <span class="text-xs">Заглушка фото</span>
                 </div>
                 <div class="p-5">
                     <h3 class="font-bold text-slate-900 text-base">Врач Специалист №2</h3>
@@ -242,7 +263,6 @@
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
                             d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
                     </svg>
-                    <span class="text-xs">Заглушка фото</span>
                 </div>
                 <div class="p-5">
                     <h3 class="font-bold text-slate-900 text-base">Врач Специалист №3</h3>
@@ -270,7 +290,7 @@
                     атмосфера.</p>
                 <a href="#contacts"
                     class="inline-block px-4 py-2 bg-sky-600 text-white text-xs font-medium rounded-lg hover:bg-sky-700">Построить
-                    маршрут ↗</a>
+                    маршрут</a>
             </div>
             <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-6">
                 <div>
@@ -309,186 +329,57 @@
             </div>
         </div>
     </footer>
-    <div x-show="bookingModal" style="display: none;"
-        class="fixed inset-0 z-50 overflow-y-auto flex items-center justify-center p-4">
-        <div x-show="bookingModal" x-transition:enter="transition ease-out duration-200"
-            x-transition:enter-start="opacity-0" x-transition:enter-end="opacity-100"
-            x-transition:leave="transition ease-in duration-150" x-transition:leave-start="opacity-100"
-            x-transition:leave-end="opacity-0" @click="bookingModal = false"
-            class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"></div>
-
-        <div x-show="bookingModal" x-transition:enter="transition ease-out duration-200"
-            x-transition:enter-start="opacity-0 scale-95 translate-y-2"
-            x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-            x-transition:leave="transition ease-in duration-150"
-            x-transition:leave-start="opacity-100 scale-100 translate-y-0"
-            x-transition:leave-end="opacity-0 scale-95 translate-y-2"
-            class="relative bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg p-6 z-10">
-            <div class="flex items-center justify-between pb-4 border-b border-slate-100">
-                <div>
-                    <h3 class="text-lg font-bold text-slate-900">Быстрая запись на прием</h3>
-                    <p class="text-xs text-slate-500 mt-0.5">Без регистрации — оператор перезвонит для подтверждения</p>
-                </div>
-                <button @click="bookingModal = false" type="button"
-                    class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
-            </div>
-
-            <form action="{{ route('guest.booking') }}" method="POST" class="mt-5 space-y-4">
-                @csrf
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Ваше ФИО</label>
-                        <input type="text" name="guest_name" required placeholder="Иванов Иван"
-                            class="w-full rounded-lg border-slate-300 text-sm focus:border-sky-500 focus:ring-sky-500">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Номер телефона</label>
-                        <input type="tel" name="guest_phone" required placeholder="+7 (999) 000-00-00"
-                            class="w-full rounded-lg border-slate-300 text-sm focus:border-sky-500 focus:ring-sky-500">
-                    </div>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Выберите врача</label>
-                    <select name="doctor_id" required
-                        class="w-full rounded-lg border-slate-300 text-sm focus:border-sky-500 focus:ring-sky-500">
-                        @foreach($doctors as $doctor)
-                            <option value="{{ $doctor->id }}">{{ $doctor->user->name }} — {{ $doctor->specialty->name }}
-                            </option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div>
-                    <label class="block text-xs font-semibold text-slate-700 mb-1">Услуга</label>
-                    <select name="service_id"
-                        class="w-full rounded-lg border-slate-300 text-sm focus:border-sky-500 focus:ring-sky-500">
-                        @foreach($services as $service)
-                            <option value="{{ $service->id }}">{{ $service->name }}
-                                ({{ number_format($service->price, 0, ',', ' ') }} ₽)</option>
-                        @endforeach
-                    </select>
-                </div>
-
-                <div class="grid grid-cols-2 gap-4">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Дата</label>
-                        <input type="date" name="appointment_date" value="{{ date('Y-m-d', strtotime('+1 day')) }}"
-                            min="{{ date('Y-m-d') }}" required
-                            class="w-full rounded-lg border-slate-300 text-sm focus:border-sky-500 focus:ring-sky-500">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-700 mb-1">Желаемое время</label>
-                        <select name="appointment_time" required
-                            class="w-full rounded-lg border-slate-300 text-sm focus:border-sky-500 focus:ring-sky-500">
-                            <option value="09:00:00">09:00</option>
-                            <option value="10:30:00">10:30</option>
-                            <option value="12:00:00">12:00</option>
-                            <option value="14:30:00">14:30</option>
-                            <option value="16:00:00">16:00</option>
-                        </select>
-                    </div>
-                </div>
-
-                <div class="pt-4 border-t border-slate-100 flex items-center justify-end space-x-3">
-                    <button @click="bookingModal = false" type="button"
-                        class="px-4 py-2 text-xs font-medium text-slate-600 bg-slate-100 rounded-lg hover:bg-slate-200">
-                        Отмена
-                    </button>
-                    <button type="submit"
-                        class="px-5 py-2 bg-sky-600 text-white text-xs font-semibold rounded-lg hover:bg-sky-700">
-                        Отправить заявку
-                    </button>
-                </div>
-            </form>
-        </div>
-    </div>
-        <div x-data="{
-            open: false,
-            name: '',
-            text: '',
-            messages: [],
-            async loadMessages() {
-                try {
-                    const res = await fetch('{{ route('chat.fetch') }}', {
-                        credentials: 'same-origin',
-                        headers: { 'Accept': 'application/json' }
-                    });
-                    if (res.ok) {
-                        this.messages = await res.json();
-                    }
-                } catch (e) {}
-            },
-            async sendMessage() {
-                if (!this.text.trim()) return;
-                const body = this.text;
-                this.text = '';
-                try {
-                    const res = await fetch('{{ route('chat.send') }}', {
-                        method: 'POST',
-                        credentials: 'same-origin',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                        },
-                        body: JSON.stringify({ sender_name: this.name, message: body })
-                    });
-                    if (res.ok) {
-                        const saved = await res.json();
-                        this.messages.push(saved);
-                    }
-                } catch (e) {}
-            }
-         }"
-         x-init="loadMessages(); setInterval(() => { if(open) loadMessages() }, 3000)"
-         class="fixed bottom-6 right-6 z-50">
-
-        <div x-show="open"
-             x-transition
-             style="display: none;"
-             class="mb-4 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col">
-
+    <div id="chat-widget" data-fetch-url="{{ route('chat.fetch') }}" data-send-url="{{ route('chat.send') }}"
+        data-csrf="{{ csrf_token() }}" style="position: fixed; bottom: 24px; right: 24px; z-index: 50;">
+        <div id="chat-box" style="margin-bottom: 16px; width: 350px;"
+            class="hidden bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex-col">
             <div class="bg-sky-600 text-white px-5 py-4 flex items-center justify-between">
                 <div>
                     <p class="font-bold text-sm">Онлайн-регистратура</p>
                     <p class="text-[11px] text-sky-100">Оператор на связи • Ответим за минуту</p>
                 </div>
-                <button @click="open = false" type="button" class="text-sky-100 hover:text-white font-bold">✕</button>
+                <button type="button" onclick="toggleGuestChat()"
+                    style="outline: none; border: none; background: transparent;"
+                    class="text-white hover:text-sky-100 font-bold text-base cursor-pointer">✕</button>
             </div>
 
-            <div class="p-4 h-72 overflow-y-auto space-y-3 bg-slate-50 text-xs">
-                <div class="bg-white p-3 rounded-xl border border-slate-200 text-slate-700 max-w-[85%]">
+            <div id="guest-chat-messages" style="height: 280px; padding: 16px;"
+                class="overflow-y-auto bg-slate-50 text-xs">
+                <div style="margin-bottom: 12px; padding: 12px 16px;"
+                    class="bg-white rounded-2xl border border-slate-200 text-slate-700 max-w-[85%] leading-relaxed">
                     Здравствуйте! Напишите, к какому врачу вы хотите записаться или задайте вопрос.
                 </div>
-
-                <template x-for="msg in messages" :key="msg.id">
-                    <div :class="msg.sender_type === 'guest' ? 'flex justify-end' : 'flex justify-start'">
-                        <div :class="msg.sender_type === 'guest' ? 'bg-sky-600 text-white' : 'bg-white border border-slate-200 text-slate-800'"
-                             class="px-3.5 py-2.5 rounded-xl max-w-[85%] shadow-xs">
-                            <p class="text-[10px] opacity-75 mb-0.5" x-text="msg.sender_name"></p>
-                            <p x-text="msg.message"></p>
-                        </div>
-                    </div>
-                </template>
             </div>
-
-            <form @submit.prevent="sendMessage" class="p-3 bg-white border-t border-slate-100 space-y-2">
-                <input x-model="name" type="text" placeholder="Ваше имя (необязательно)" class="w-full text-xs rounded-lg border-slate-200 focus:ring-sky-500 focus:border-sky-500 py-1.5">
-                <div class="flex gap-2">
-                    <input x-model="text" type="text" placeholder="Введите сообщение..." class="flex-1 text-xs rounded-lg border-slate-200 focus:ring-sky-500 focus:border-sky-500">
-                    <button type="submit" class="px-3.5 py-2 bg-sky-600 text-white text-xs font-semibold rounded-lg hover:bg-sky-700">
-                        ➤
-                    </button>
+            <form id="guest-chat-form" autocomplete="off" novalidate style="padding: 14px;"
+                class="bg-white border-t border-slate-100">
+                @guest
+                    <input id="guest-chat-name" type="text" autocomplete="off" placeholder="Ваше имя (необязательно)"
+                        style="margin-bottom: 10px; padding: 8px 12px;"
+                        class="w-full text-xs rounded-xl border-slate-200 focus:ring-sky-500 focus:border-sky-500 block">
+                @else
+                    <input id="guest-chat-name" type="hidden" value="{{ auth()->user()->name }}">
+                @endguest
+                <div style="display: flex; align-items: center; gap: 8px;">
+                    <input id="guest-chat-input" type="text" autocomplete="off" placeholder="Введите сообщение..."
+                        style="padding: 8px 12px;"
+                        class="flex-1 min-w-0 text-xs rounded-xl border-slate-200 focus:ring-sky-500 focus:border-sky-500">
+                    <button type="submit" style="padding: 8px 14px;"
+                        class="bg-sky-600 text-white text-xs font-semibold rounded-xl hover:bg-sky-700 shrink-0 cursor-pointer">➤</button>
                 </div>
             </form>
         </div>
 
-        <button @click="open = !open; if(open) loadMessages()" type="button" class="ml-auto flex items-center gap-2 px-5 py-3.5 bg-sky-600 hover:bg-sky-700 text-white rounded-full shadow-lg font-semibold text-sm transition">
-            <span>💬 Чат с оператором</span>
+        <button type="button" id="chat-fab-btn" onclick="toggleGuestChat()"
+            style="padding: 14px 20px; outline: none; border: none;"
+            class="chat-fab-btn flex items-center gap-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-full shadow-lg font-semibold text-sm cursor-pointer">
+            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+            </svg>
+            <span>Чат с оператором</span>
         </button>
     </div>
-
 </body>
+<script src="{{ asset('js/clinic.js') }}"></script>
 
 </html>

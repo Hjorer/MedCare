@@ -53,4 +53,18 @@
             <a href="{{ route('register') }}" class="font-semibold text-sky-600 hover:underline ml-1">Зарегистрироваться</a>
         </div>
     </form>
+        <div class="mt-6 pt-5 border-t border-slate-100">
+        <p class="text-center text-xs text-slate-400 mb-3">Или войти через сервисы</p>
+        <div class="grid grid-cols-3 gap-2">
+            <a href="{{ route('social.redirect', 'yandex') }}" class="flex items-center justify-center py-2 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">
+                <span class="text-red-600 font-bold mr-1.5">Я</span> Яндекс
+            </a>
+            <a href="{{ route('social.redirect', 'vk') }}" class="flex items-center justify-center py-2 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">
+                <span class="text-sky-600 font-bold mr-1.5">VK</span> ВКонтакте
+            </a>
+            <a href="{{ route('social.redirect', 'mailru') }}" class="flex items-center justify-center py-2 px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 transition">
+                <span class="text-blue-600 font-bold mr-1.5">@</span> Mail.ru
+            </a>
+        </div>
+    </div>
 </x-guest-layout>

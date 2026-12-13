@@ -8,6 +8,8 @@ use Illuminate\Support\Facades\Route;
 use App\Models\Doctor;
 use App\Models\Service;
 use App\Http\Controllers\OperatorController;
+use App\Http\Controllers\Auth\SocialAuthController;
+
 Route::get('/', function () {
     $doctors = Doctor::with(['user', 'specialty'])->where('is_active', true)->get();
     $services = Service::all();
@@ -54,8 +56,10 @@ Route::middleware(['auth', 'role:patient'])->prefix('patient')->name('patient.')
 
 Route::middleware(['auth', 'role:doctor'])->prefix('doctor')->name('doctor.')->group(function () {
     Route::get('/dashboard', [DoctorController::class, 'index'])->name('dashboard');
+    Route::post('/appointments', [DoctorController::class, 'storeAppointment'])->name('appointments.store');
     Route::patch('/appointments/{appointment}', [DoctorController::class, 'updateVisit'])->name('appointments.update');
 });
+
 
 Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/dashboard', [AdminController::class, 'index'])->name('dashboard');
@@ -64,6 +68,10 @@ Route::middleware(['auth', 'role:admin'])->prefix('admin')->name('admin.')->grou
     Route::post('/services', [AdminController::class, 'storeService'])->name('services.store');
     Route::delete('/services/{service}', [AdminController::class, 'destroyService'])->name('services.destroy');
     Route::patch('/users/{user}/role', [AdminController::class, 'updateUserRole'])->name('users.role');
+    Route::patch('/doctors/{doctor}', [AdminController::class, 'updateDoctor'])->name('doctors.update');
+    Route::patch('/services/{service}', [AdminController::class, 'updateService'])->name('services.update');
+    Route::patch('/users/{user}/details', [AdminController::class, 'updateUserDetails'])->name('users.details');
+    Route::delete('/users/{user}', [AdminController::class, 'destroyUser'])->name('users.destroy');
 });
 
 Route::middleware('auth')->group(function () {
@@ -85,4 +93,8 @@ Route::get('/chat/messages', [ChatController::class, 'fetch'])->name('chat.fetch
 Route::post('/chat/send', [ChatController::class, 'sendGuest'])->name('chat.send');
 Route::post('/operator/chat/reply', [ChatController::class, 'replyOperator'])->middleware(['auth', 'role:operator'])->name('operator.chat.reply');
 
+Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])->name('social.redirect');
+Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])->name('social.callback');
+Route::delete('/operator/chat/{sessionId}', [ChatController::class, 'destroySession'])->middleware(['auth', 'role:operator'])->name('operator.chat.destroy');
+Route::get('/operator/chat/session/{sessionId}', [ChatController::class, 'fetchSession'])->middleware(['auth', 'role:operator'])->name('operator.chat.fetch');
 require __DIR__ . '/auth.php';
