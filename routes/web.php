@@ -58,6 +58,7 @@ Route::middleware(['auth', 'role:doctor'])->prefix('doctor')->name('doctor.')->g
     Route::get('/dashboard', [DoctorController::class, 'index'])->name('dashboard');
     Route::post('/appointments', [DoctorController::class, 'storeAppointment'])->name('appointments.store');
     Route::patch('/appointments/{appointment}', [DoctorController::class, 'updateVisit'])->name('appointments.update');
+    Route::get('/records', [DoctorController::class, 'records'])->name('records');
 });
 
 
@@ -96,5 +97,7 @@ Route::post('/operator/chat/reply', [ChatController::class, 'replyOperator'])->m
 Route::get('/auth/{provider}/redirect', [SocialAuthController::class, 'redirect'])->name('social.redirect');
 Route::get('/auth/{provider}/callback', [SocialAuthController::class, 'callback'])->name('social.callback');
 Route::delete('/operator/chat/{sessionId}', [ChatController::class, 'destroySession'])->middleware(['auth', 'role:operator'])->name('operator.chat.destroy');
-Route::get('/operator/chat/session/{sessionId}', [ChatController::class, 'fetchSession'])->middleware(['auth', 'role:operator'])->name('operator.chat.fetch');
+Route::post('/operator/chat/{sessionId}', [ChatController::class, 'destroySession'])
+    ->middleware(['auth', 'role:operator'])
+    ->name('operator.chat.destroy');
 require __DIR__ . '/auth.php';

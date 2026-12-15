@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
     <title>{{ config('app.name', 'МедКеа Клиника') }}</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <link rel="stylesheet" href="{{ asset('css/clinic.css') }}">
@@ -53,21 +53,22 @@
                         <p class="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Рабочее место
                             врача</p>
                         <a href="{{ route('doctor.dashboard') }}"
-                            class="nav-link flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg bg-sky-50 text-sky-700">
+                            class="nav-link flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg {{ request()->routeIs('doctor.dashboard') ? 'bg-sky-50 text-sky-700' : 'text-slate-600 hover:bg-slate-50' }}">
                             <img src="{{ asset('icons/calendar icon.svg') }}" alt="" class="w-4 h-4">
                             <span>Расписание на день</span>
                         </a>
-                        <a href="#queue"
+                        <a href="{{ route('doctor.dashboard') }}#queue"
                             class="nav-link flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg text-slate-600 hover:bg-slate-50">
                             <img src="{{ asset('icons/profile icon.svg') }}" alt="" class="w-4 h-4 opacity-70">
                             <span>Очередь пациентов</span>
                         </a>
-                        <a href="#queue"
-                            class="nav-link flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg text-slate-600 hover:bg-slate-50">
+                        <a href="{{ route('doctor.records') }}"
+                            class="nav-link flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg {{ request()->routeIs('doctor.records') ? 'bg-sky-50 text-sky-700' : 'text-slate-600 hover:bg-slate-50' }}">
                             <img src="{{ asset('icons/file icon.svg') }}" alt="" class="w-4 h-4 opacity-70">
                             <span>Карты пациентов</span>
                         </a>
                     @endif
+
                     @if(auth()->user()->role === 'operator')
                         <p class="px-3 text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-2">Регистратура
                         </p>
@@ -89,7 +90,11 @@
                     @endif
 
                     @if(auth()->user()->role !== 'operator')
-                        <div id="support-modal"
+                        <div id="support-modal" data-fetch-url="{{ route('chat.fetch') }}"
+                            data-send-url="{{ route('chat.send') }}" data-csrf="{{ csrf_token() }}"
+                            data-sender="{{ auth()->user()->name . ' (' . auth()->user()->role . ')' }}"
+                            data-greeting="Здравствуйте, {{ auth()->user()->name }}! Напишите ваш вопрос оператору."
+                            style="margin-top: 0; top: 0; left: 0; right: 0; bottom: 0;"
                             class="hidden fixed inset-0 z-50 items-center justify-center p-4 bg-slate-900/50">
                             <div
                                 class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden flex flex-col">
@@ -99,74 +104,25 @@
                                         <p class="text-[11px] text-sky-100">Оператор клиники на связи</p>
                                     </div>
                                     <button type="button" onclick="toggleChat()"
-                                        class="text-sky-100 hover:text-white font-bold">✕</button>
+                                        style="outline: none; border: none; background: transparent;"
+                                        class="text-white hover:text-sky-100 font-bold cursor-pointer">✕</button>
                                 </div>
 
-                                <div id="chat-messages" class="p-4 h-72 overflow-y-auto space-y-3 bg-slate-50 text-xs">
-                                </div>
+                                <div id="chat-messages" class="p-4 h-72 overflow-y-auto bg-slate-50 text-xs"></div>
 
-                                <form id="chat-form" class="p-4 bg-white border-t border-slate-100 flex items-center gap-3">
-                                    <input id="chat-input" type="text" placeholder="Опишите ваш вопрос..." required
+                                <form id="chat-form" onsubmit="sendSupportMessage(event)" autocomplete="off" novalidate
+                                    class="p-4 bg-white border-t border-slate-100 flex items-center gap-3">
+                                    <input id="chat-input" type="text" autocomplete="off"
+                                        placeholder="Опишите ваш вопрос..." onfocus="this.placeholder=''"
+                                        onblur="if(this.value==='') this.placeholder='Опишите ваш вопрос...'"
                                         class="flex-1 text-xs rounded-xl border-slate-200 px-3.5 py-2.5 focus:ring-sky-500 focus:border-sky-500">
-                                    <button type="submit"
-                                        class="px-4 py-2.5 bg-sky-600 text-white text-xs font-semibold rounded-xl hover:bg-sky-700 shrink-0 transition">
+                                    <button type="submit" style="outline: none;"
+                                        class="px-4 py-2.5 bg-sky-600 text-white text-xs font-semibold rounded-xl hover:bg-sky-700 shrink-0 transition cursor-pointer">
                                         Отправить
                                     </button>
                                 </form>
                             </div>
                         </div>
-
-                        <script>
-                            const supportModal = document.getElementById('support-modal');
-                            const chatMessages = document.getElementById('chat-messages');
-                            const chatForm = document.getElementById('chat-form');
-
-                            function toggleChat() {
-                                supportModal.classList.toggle('hidden');
-                                supportModal.classList.toggle('flex');
-                                if (!supportModal.classList.contains('hidden')) loadChatMessages();
-                            }
-
-                            supportModal.addEventListener('click', function (e) {
-                                if (e.target === supportModal) toggleChat();
-                            });
-
-                            function renderMessages(list) {
-                                let html = '<div style="margin-bottom: 12px;" class="bg-white p-4 rounded-2xl border border-slate-200 text-slate-700 max-w-[85%] leading-relaxed">Здравствуйте, {{ auth()->user()->name }}! Напишите ваш вопрос оператору.</div>';
-                                list.forEach(msg => {
-                                    const isGuest = msg.sender_type === 'guest';
-                                    html += `<div style="margin-bottom: 12px;" class="flex ${isGuest ? 'justify-end' : 'justify-start'}">
-                                                    <div class="px-4 py-3 rounded-2xl max-w-[85%] leading-relaxed ${isGuest ? 'bg-sky-600 text-white' : 'bg-white border border-slate-200 text-slate-800'}">
-                                                        <p class="text-[11px] opacity-80 mb-1 font-medium">${msg.sender_name}</p>
-                                                        <p class="break-words">${msg.message}</p>
-                                                    </div>
-                                                </div>`;
-                                });
-                                chatMessages.innerHTML = html;
-                                chatMessages.scrollTop = chatMessages.scrollHeight;
-                            }
-
-                            async function loadChatMessages() {
-                                const res = await fetch('{{ route('chat.fetch') }}', { headers: { 'Accept': 'application/json' } });
-                                if (res.ok) renderMessages(await res.json());
-                            }
-
-                            chatForm.addEventListener('submit', async function (e) {
-                                e.preventDefault();
-                                const input = document.getElementById('chat-input');
-                                const message = input.value.trim();
-                                if (!message) return;
-                                input.value = '';
-                                const res = await fetch('{{ route('chat.send') }}', {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': '{{ csrf_token() }}' },
-                                    body: JSON.stringify({ sender_name: @json(auth()->user()->name . ' (' . auth()->user()->role . ')'), message: message })
-                                });
-                                if (res.ok) await loadChatMessages();
-                            });
-
-                            setInterval(() => { if (!supportModal.classList.contains('hidden')) loadChatMessages(); }, 3000);
-                        </script>
                     @endif
 
                     @if(auth()->user()->role === 'admin')
@@ -260,4 +216,5 @@
     </div>
 </body>
 <script src="{{ asset('js/clinic.js') }}"></script>
+
 </html>

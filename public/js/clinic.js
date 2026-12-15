@@ -1,25 +1,46 @@
-document.querySelectorAll('#sidebar-nav .nav-link').forEach(link => {
-    link.addEventListener('click', function (e) {
-        const href = this.getAttribute('href');
-        if (href && href.startsWith('#')) {
-            e.preventDefault();
-            const target = document.querySelector(href);
-            if (target) {
-                const topPos = target.getBoundingClientRect().top + window.scrollY - 88;
-                window.scrollTo({ top: topPos, behavior: 'smooth' });
-                target.classList.remove('section-highlight');
-                void target.offsetWidth;
-                target.classList.add('section-highlight');
+function highlightAndScrollTo(hash) {
+    if (!hash || hash.length <= 1) return;
+    const target = document.querySelector(hash);
+    if (!target) return;
+
+    const topPos = target.getBoundingClientRect().top + window.scrollY - 88;
+    window.scrollTo({ top: topPos, behavior: 'smooth' });
+    target.classList.remove('section-highlight');
+    void target.offsetWidth;
+    target.classList.add('section-highlight');
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+    if (window.location.hash) {
+        setTimeout(() => highlightAndScrollTo(window.location.hash), 120);
+    }
+
+    document.querySelectorAll('#sidebar-nav .nav-link').forEach(link => {
+        link.addEventListener('click', function (e) {
+            const href = this.getAttribute('href') || '';
+            const linkUrl = new URL(href, window.location.origin);
+
+            if (linkUrl.pathname === window.location.pathname) {
+                e.preventDefault();
+
+                if (linkUrl.hash && linkUrl.hash.length > 1) {
+                    highlightAndScrollTo(linkUrl.hash);
+                } else {
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                }
             }
-        }
-        document.querySelectorAll('#sidebar-nav .nav-link').forEach(el => {
-            el.classList.remove('bg-sky-50', 'text-sky-700');
-            el.classList.add('text-slate-600', 'hover:bg-slate-50');
+
+            document.querySelectorAll('#sidebar-nav .nav-link').forEach(el => {
+                el.classList.remove('bg-sky-50', 'text-sky-700');
+                el.classList.add('text-slate-600', 'hover:bg-slate-50');
+            });
+            this.classList.remove('text-slate-600', 'hover:bg-slate-50');
+            this.classList.add('bg-sky-50', 'text-sky-700');
         });
-        this.classList.remove('text-slate-600', 'hover:bg-slate-50');
-        this.classList.add('bg-sky-50', 'text-sky-700');
     });
+
 });
+
 function showToast(text) {
     let toast = document.getElementById('clinic-toast');
     if (!toast) {
@@ -41,11 +62,21 @@ async function ajaxDeleteRow(btn, url, csrf) {
         headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
     });
     if (res.ok && row) {
+        const data = await res.json();
         row.style.transition = 'opacity 0.25s ease, transform 0.25s ease';
         row.style.opacity = '0';
         row.style.transform = 'translateX(12px)';
         setTimeout(() => row.remove(), 250);
-        const data = await res.json();
+
+        if (data.user_id) {
+            const userRow = document.getElementById('user-row-' + data.user_id);
+            if (userRow) {
+                userRow.style.transition = 'opacity 0.25s ease';
+                userRow.style.opacity = '0';
+                setTimeout(() => userRow.remove(), 250);
+            }
+        }
+
         showToast(data.message || 'Удалено');
     }
 }
@@ -175,6 +206,14 @@ document.addEventListener('DOMContentLoaded', function () {
             const res = await fetch(fetchUrl, { headers: { 'Accept': 'application/json' } });
             if (!res.ok) return;
             const list = await res.json();
+
+            const firstGuestMsg = list.find(m => m.sender_type === 'guest');
+            const nameInput = document.getElementById('guest-chat-name');
+            if (firstGuestMsg && nameInput && nameInput.type !== 'hidden') {
+                nameInput.value = firstGuestMsg.sender_name;
+                nameInput.style.display = 'none';
+            }
+
             let html = '<div style="margin-bottom: 12px; padding: 12px 16px;" class="bg-white rounded-2xl border border-slate-200 text-slate-700 max-w-[85%] leading-relaxed">Здравствуйте! Напишите, к какому врачу вы хотите записаться или задайте вопрос.</div>';
             list.forEach(msg => {
                 const isGuest = msg.sender_type === 'guest';
@@ -188,7 +227,6 @@ document.addEventListener('DOMContentLoaded', function () {
             gMsgs.innerHTML = html;
             gMsgs.scrollTop = gMsgs.scrollHeight;
         }
-
         if (gForm) {
             gForm.addEventListener('submit', async function (e) {
                 e.preventDefault();
@@ -211,17 +249,65 @@ document.addEventListener('DOMContentLoaded', function () {
         }, 3000);
     }
 });
-async function ajaxDeleteChat(btn, url, csrf) {
-    const item = btn.closest('div');
-    const res = await fetch(url, {
-        method: 'DELETE',
-        headers: { 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf }
-    });
-    if (res.ok && item) {
-        item.style.transition = 'opacity 0.25s ease';
-        item.style.opacity = '0';
-        setTimeout(() => item.remove(), 250);
-        showToast('Диалог удален');
+async function ajaxDeleteChat(btn, url, csrf, sessionId) {
+    const item = document.getElementById('chat-item-' + sessionId);
+    btn.disabled = true;
+
+    try {
+        const res = await fetch(url, {
+            method: 'DELETE',
+            headers: {
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': csrf,
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        });
+
+        if (res.ok) {
+            const activeIdSpan = document.getElementById('op-active-guest-id');
+            const feed = document.getElementById('operator-chat-feed');
+            const shortId = '#' + sessionId.substring(0, 6);
+
+            const isDeletedActive =
+                (activeIdSpan && activeIdSpan.textContent.trim() === shortId) ||
+                (feed && feed.dataset.session === sessionId);
+
+            if (item) {
+                item.remove();
+            }
+
+            const remainingItems = document.querySelectorAll('.op-chat-item');
+            const counterTitle = document.querySelector('h3');
+            if (counterTitle && counterTitle.textContent.includes('Диалоги')) {
+                counterTitle.textContent = `Диалоги (${remainingItems.length})`;
+            }
+
+            if (isDeletedActive) {
+                if (remainingItems.length === 0) {
+                    location.reload();
+                    return;
+                }
+
+                const rightPanel = feed ? feed.parentElement : null;
+                if (rightPanel) {
+                    rightPanel.innerHTML = `
+                        <div class="flex-1 flex flex-col items-center justify-center text-center p-8">
+                            <p class="text-sm font-bold text-slate-700">Выберите чат слева</p>
+                            <p class="text-xs text-slate-400 mt-1">Нажмите на диалог в списке слева, чтобы открыть переписку.</p>
+                        </div>
+                    `;
+                }
+            }
+
+            if (typeof showToast === 'function') {
+                showToast('Диалог удален');
+            }
+        } else {
+            btn.disabled = false;
+        }
+    } catch (e) {
+        console.error(e);
+        btn.disabled = false;
     }
 }
 function openEditUser(id, name, email, role) {
@@ -412,6 +498,12 @@ async function deleteUserFromModal(csrf) {
     } else {
         showToast(data.message || 'Ошибка при удалении');
     }
+    const docRow = document.querySelector(`tr[data-user-id="${id}"]`);
+    if (docRow) {
+        docRow.style.transition = 'opacity 0.25s ease';
+        docRow.style.opacity = '0';
+        setTimeout(() => docRow.remove(), 250);
+    }
 }
 function selectBookingDate(btn, isoDate, labelDate) {
     activateStep(2);
@@ -516,34 +608,8 @@ async function switchOperatorChat(sessionId, guestName) {
 
     const titleEl = document.getElementById('op-active-guest-name');
     if (titleEl) titleEl.innerText = guestName;
-
-    const opFeed = document.getElementById('operator-chat-feed');
-    if (opFeed) {
-        opFeed.dataset.session = sessionId;
-        opFeed.dataset.count = '0';
-        const res = await fetch('/operator/chat/session/' + encodeURIComponent(sessionId), {
-            headers: { 'Accept': 'application/json' }
-        });
-        if (res.ok) {
-            const list = await res.json();
-            let html = '';
-            list.forEach(msg => {
-                const isOp = msg.sender_type === 'operator';
-                html += `<div style="margin-bottom: 12px;" class="flex ${isOp ? 'justify-end' : 'justify-start'}">
-                    <div style="max-width: 70%;" class="px-4 py-3 rounded-2xl text-xs ${isOp ? 'bg-sky-600 text-white' : 'bg-white border border-slate-200 text-slate-800'}">
-                        <div class="flex items-center justify-between gap-4 text-[10px] opacity-75 mb-1">
-                            <span class="font-semibold">${msg.sender_name}</span>
-                            <span>${msg.time}</span>
-                        </div>
-                        <p class="leading-relaxed break-words">${msg.message}</p>
-                    </div>
-                </div>`;
-            });
-            opFeed.innerHTML = html;
-            opFeed.scrollTop = opFeed.scrollHeight;
-        }
-    }
 }
+
 window.currentOpSessionId = document.getElementById('operator-chat-feed')?.dataset.session || null;
 
 function renderOperatorMessages(list) {
@@ -644,3 +710,253 @@ if (document.getElementById('operator-chat-feed') && !window._opPollStarted) {
     setInterval(pollOperatorMessages, 2000);
 }
 
+gForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    if (gForm.dataset.sending === '1') return;
+
+    const input = document.getElementById('guest-chat-input');
+    const nameInput = document.getElementById('guest-chat-name');
+    const name = nameInput ? nameInput.value.trim() : '';
+    const message = input.value.trim();
+    if (!message) return;
+
+    gForm.dataset.sending = '1';
+    input.value = '';
+
+    if (nameInput && nameInput.type !== 'hidden') {
+        nameInput.readOnly = true;
+        nameInput.style.display = 'none';
+    }
+
+    try {
+        const res = await fetch(sendUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+            body: JSON.stringify({ sender_name: name, message: message })
+        });
+        if (res.ok) await loadGuestMsgs();
+    } finally {
+        gForm.dataset.sending = '0';
+    }
+});
+async function loadSupportMessages() {
+    const modal = document.getElementById('support-modal');
+    const box = document.getElementById('chat-messages');
+    if (!modal || !box) return;
+
+    const res = await fetch(modal.dataset.fetchUrl, { headers: { 'Accept': 'application/json' } });
+    if (!res.ok) return;
+    const list = await res.json();
+
+    let html = `<div style="margin-bottom: 12px; padding: 12px 16px;" class="bg-white rounded-2xl border border-slate-200 text-slate-700 max-w-[85%] leading-relaxed">${modal.dataset.greeting}</div>`;
+    list.forEach(msg => {
+        const isGuest = msg.sender_type === 'guest';
+        html += `<div style="margin-bottom: 12px;" class="flex ${isGuest ? 'justify-end' : 'justify-start'}">
+            <div style="padding: 12px 16px;" class="rounded-2xl max-w-[85%] leading-relaxed ${isGuest ? 'bg-sky-600 text-white' : 'bg-white border border-slate-200 text-slate-800'}">
+                <p class="text-[11px] opacity-80 mb-1 font-medium">${msg.sender_name}</p>
+                <p class="break-words">${msg.message}</p>
+            </div>
+        </div>`;
+    });
+    box.innerHTML = html;
+    box.scrollTop = box.scrollHeight;
+}
+
+function toggleChat() {
+    const modal = document.getElementById('support-modal');
+    if (!modal) return;
+    modal.classList.toggle('hidden');
+    modal.classList.toggle('flex');
+    if (!modal.classList.contains('hidden')) {
+        loadSupportMessages();
+    }
+}
+
+async function sendSupportMessage(e) {
+    e.preventDefault();
+    const modal = document.getElementById('support-modal');
+    const form = document.getElementById('chat-form');
+    const input = document.getElementById('chat-input');
+    if (!modal || !form || !input || form.dataset.sending === '1') return;
+
+    const message = input.value.trim();
+    if (!message) return;
+
+    form.dataset.sending = '1';
+    input.value = '';
+
+    try {
+        const res = await fetch(modal.dataset.sendUrl, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': modal.dataset.csrf
+            },
+            body: JSON.stringify({ sender_name: modal.dataset.sender, message: message })
+        });
+        if (res.ok) await loadSupportMessages();
+    } finally {
+        form.dataset.sending = '0';
+    }
+}
+
+if (document.getElementById('support-modal') && !window._supportPollStarted) {
+    window._supportPollStarted = true;
+    setInterval(() => {
+        const modal = document.getElementById('support-modal');
+        if (modal && !modal.classList.contains('hidden')) loadSupportMessages();
+    }, 3000);
+}
+function filterQueue(status) {
+    document.querySelectorAll('.queue-row').forEach(row => {
+        if (status === 'all' || row.getAttribute('data-status') === status) {
+            row.style.display = '';
+        } else {
+            row.style.display = 'none';
+        }
+    });
+}
+function openDoctorNotesModal(patient, date, diagnosis, notes) {
+    document.getElementById('doc-note-meta').innerText = patient + ' • Визит от ' + date;
+    document.getElementById('doc-note-diagnosis').innerText = diagnosis;
+    document.getElementById('doc-note-text').innerText = notes;
+    const modal = document.getElementById('doctor-notes-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+async function ajaxDoctorStatus(selectEl, id, url, csrf) {
+    const status = selectEl.value;
+    const res = await fetch(url, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+        body: JSON.stringify({ status: status })
+    });
+    const palette = {
+        completed: { bg: '#ECFDF5', text: '#059669' },
+        in_progress: { bg: '#F0F9FF', text: '#0284C7' },
+        no_show: { bg: '#FEF2F2', text: '#DC2626' },
+        scheduled: { bg: '#F1F5F9', text: '#334155' }
+    };
+    const c = palette[status] || palette.scheduled;
+    selectEl.style.backgroundColor = c.bg;
+    selectEl.style.color = c.text;
+    if (res.ok) {
+        const data = await res.json();
+        showToast(data.message);
+
+        if (status === 'completed' || status === 'no_show') {
+            moveVisitToRecords(data.visit, status);
+            updateCurrentVisitCard(data.next);
+        } else {
+            const row = document.getElementById('queue-row-' + id);
+            if (row) row.dataset.status = status;
+            selectEl.className = 'text-[11px] font-semibold rounded-lg pl-3 py-1.5 border-none focus:ring-sky-500 ' +
+                (status === 'in_progress' ? 'bg-sky-50 text-sky-600' : 'bg-slate-100 text-slate-700');
+
+            const schedItem = document.getElementById('sched-item-' + id);
+            if (schedItem) {
+                const box = schedItem.querySelector('.sched-card');
+                const lbl = schedItem.querySelector('.sched-status');
+                if (box) box.style.cssText = status === 'in_progress' ? 'background-color: #F0F9FF; border: 1px solid #E0F2FE;' : 'background-color: #F8FAFC; border: 1px solid #F1F5F9;';
+                if (lbl) {
+                    lbl.style.color = status === 'in_progress' ? '#0284C7' : '#334155';
+                    lbl.innerText = status === 'in_progress' ? 'Идет прием' : 'Запланирован';
+                }
+            }
+            if (status === 'in_progress' && data.current) {
+                updateCurrentVisitCard(data.current);
+            }
+        }
+    }
+}
+function filterDoctorRecords() {
+    const q = (document.getElementById('records-search-input')?.value || '').toLowerCase().trim();
+    const period = document.getElementById('records-period-filter')?.value || 'all';
+
+    const now = new Date();
+    const todayStr = now.toISOString().slice(0, 10);
+
+    const weekAgo = new Date(now);
+    weekAgo.setDate(now.getDate() - 7);
+    const weekStr = weekAgo.toISOString().slice(0, 10);
+
+    const monthAgo = new Date(now);
+    monthAgo.setDate(now.getDate() - 30);
+    const monthStr = monthAgo.toISOString().slice(0, 10);
+
+    document.querySelectorAll('.doctor-record-row').forEach(row => {
+        const patient = row.dataset.patient || '';
+        const date = row.dataset.date || '';
+
+        const matchPatient = !q || patient.includes(q);
+        let matchPeriod = true;
+
+        if (period === 'today') {
+            matchPeriod = (date === todayStr);
+        } else if (period === 'week') {
+            matchPeriod = (date >= weekStr);
+        } else if (period === 'month') {
+            matchPeriod = (date >= monthStr);
+        }
+
+        row.style.display = (matchPatient && matchPeriod) ? '' : 'none';
+    });
+}
+
+function viewDoctorNotesModal(id, patient, date) {
+    const btn = document.getElementById('rec-btn-' + id);
+    document.getElementById('view-note-meta').innerText = patient + ' • Визит от ' + date;
+    document.getElementById('view-note-diagnosis').innerText = (btn && btn.dataset.diagnosis) ? btn.dataset.diagnosis : 'Диагноз не указан';
+    document.getElementById('view-note-text').innerText = (btn && btn.dataset.notes) ? btn.dataset.notes : 'Клинические заметки отсутствуют.';
+
+    const modal = document.getElementById('view-notes-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+function editDoctorNotesModal(id, patient, date, updateUrl) {
+    const btn = document.getElementById('rec-btn-' + id);
+    const form = document.getElementById('edit-record-notes-form');
+    if (!form) return;
+
+    document.getElementById('edit-note-id').value = id;
+    document.getElementById('edit-note-meta').innerText = patient + ' • Визит от ' + date;
+    document.getElementById('edit-note-diagnosis').value = btn ? btn.dataset.diagnosis : '';
+    document.getElementById('edit-note-text').value = btn ? btn.dataset.notes : '';
+    form.dataset.url = updateUrl;
+
+    const modal = document.getElementById('edit-notes-modal');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+}
+
+async function saveEditedRecordNotes(e, csrf) {
+    e.preventDefault();
+    const form = e.target;
+    const id = document.getElementById('edit-note-id').value;
+    const diagnosis = document.getElementById('edit-note-diagnosis').value;
+    const notes = document.getElementById('edit-note-text').value;
+
+    const res = await fetch(form.dataset.url, {
+        method: 'PATCH',
+        headers: {
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'X-CSRF-TOKEN': csrf
+        },
+        body: JSON.stringify({ diagnosis: diagnosis, notes: notes })
+    });
+
+    if (res.ok) {
+        const btn = document.getElementById('rec-btn-' + id);
+        if (btn) {
+            btn.dataset.diagnosis = diagnosis;
+            btn.dataset.notes = notes;
+        }
+        const modal = document.getElementById('edit-notes-modal');
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+        showToast('Заключение обновлено');
+    }
+}

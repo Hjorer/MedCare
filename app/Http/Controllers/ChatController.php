@@ -17,12 +17,26 @@ class ChatController extends Controller
 
     public function sendGuest(Request $request)
     {
+        if (auth()->check() && auth()->user()->role === 'operator') {
+            return response()->json(['message' => 'Оператор не может отправлять сообщения в чат поддержки.'], 403);
+        }
+
         $validated = $request->validate([
             'sender_name' => 'nullable|string|max:100',
             'message' => 'required|string|max:1000',
         ]);
 
         $sessionId = $request->session()->getId();
+
+        $duplicate = ChatMessage::where('session_id', $sessionId)
+            ->where('sender_type', 'guest')
+            ->where('message', $validated['message'])
+            ->where('created_at', '>=', now()->subSeconds(2))
+            ->first();
+
+        if ($duplicate) {
+            return response()->json($duplicate);
+        }
 
         $msg = ChatMessage::create([
             'session_id' => $sessionId,
@@ -34,6 +48,7 @@ class ChatController extends Controller
         return response()->json($msg);
     }
 
+
     public function replyOperator(Request $request)
     {
         $validated = $request->validate([
@@ -41,14 +56,13 @@ class ChatController extends Controller
             'message' => 'required|string|max:1000',
         ]);
 
-        ChatMessage::create([
-            'session_id' => $validated['session_id'],
-            'sender_name' => auth()->user()->name,
-            'sender_type' => 'operator',
-            'message' => $validated['message'],
-        ]);
+        $duplicate = ChatMessage::where('session_id', $validated['session_id'])
+            ->where('sender_type', 'operator')
+            ->where('message', $validated['message'])
+            ->where('created_at', '>=', now()->subSeconds(2))
+            ->first();
 
-        $msg = ChatMessage::create([
+        $msg = $duplicate ?: ChatMessage::create([
             'session_id' => $validated['session_id'],
             'sender_name' => auth()->user()->name,
             'sender_type' => 'operator',
@@ -61,19 +75,11 @@ class ChatController extends Controller
                 'sender_name' => $msg->sender_name,
                 'sender_type' => $msg->sender_type,
                 'message' => $msg->message,
-                'time' => $msg->created_at->format('H:i'),
+                'time' => $msg->created_at?->format('H:i') ?? '',
             ]);
         }
 
         return back()->with('status', 'Ответ отправлен в чат.');
-    }
-    public function destroySession(Request $request, string $sessionId)
-    {
-        ChatMessage::where('session_id', $sessionId)->delete();
-        if ($request->wantsJson()) {
-            return response()->json(['ok' => true, 'message' => 'Диалог удален']);
-        }
-        return redirect()->route('operator.chat')->with('status', 'Диалог удален.');
     }
 
     public function fetchSession(string $sessionId)
@@ -93,6 +99,14 @@ class ChatController extends Controller
 
         return response()->json($messages);
     }
+    public function destroySession(string $sessionId)
+    {
+        ChatMessage::where('session_id', $sessionId)->delete();
+
+        return response()->json(['status' => 'ok']);
+    }
+
+
 
 
 }

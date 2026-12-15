@@ -329,57 +329,60 @@
             </div>
         </div>
     </footer>
-    <div id="chat-widget" data-fetch-url="{{ route('chat.fetch') }}" data-send-url="{{ route('chat.send') }}"
-        data-csrf="{{ csrf_token() }}" style="position: fixed; bottom: 24px; right: 24px; z-index: 50;">
-        <div id="chat-box" style="margin-bottom: 16px; width: 350px;"
-            class="hidden bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex-col">
-            <div class="bg-sky-600 text-white px-5 py-4 flex items-center justify-between">
-                <div>
-                    <p class="font-bold text-sm">Онлайн-регистратура</p>
-                    <p class="text-[11px] text-sky-100">Оператор на связи • Ответим за минуту</p>
+    @if(!auth()->check() || auth()->user()->role === 'patient')
+        <div id="chat-widget" data-fetch-url="{{ route('chat.fetch') }}" data-send-url="{{ route('chat.send') }}"
+            data-csrf="{{ csrf_token() }}" style="position: fixed; bottom: 24px; right: 24px; z-index: 50;">
+            <div id="chat-box" style="margin-bottom: 16px; width: 350px;"
+                class="hidden bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex-col">
+                <div class="bg-sky-600 text-white px-5 py-4 flex items-center justify-between">
+                    <div>
+                        <p class="font-bold text-sm">Онлайн-регистратура</p>
+                        <p class="text-[11px] text-sky-100">Оператор на связи • Ответим за минуту</p>
+                    </div>
+                    <button type="button" onclick="toggleGuestChat()"
+                        style="outline: none; border: none; background: transparent;"
+                        class="text-white hover:text-sky-100 font-bold text-base cursor-pointer">✕</button>
                 </div>
-                <button type="button" onclick="toggleGuestChat()"
-                    style="outline: none; border: none; background: transparent;"
-                    class="text-white hover:text-sky-100 font-bold text-base cursor-pointer">✕</button>
-            </div>
 
-            <div id="guest-chat-messages" style="height: 280px; padding: 16px;"
-                class="overflow-y-auto bg-slate-50 text-xs">
-                <div style="margin-bottom: 12px; padding: 12px 16px;"
-                    class="bg-white rounded-2xl border border-slate-200 text-slate-700 max-w-[85%] leading-relaxed">
-                    Здравствуйте! Напишите, к какому врачу вы хотите записаться или задайте вопрос.
+                <div id="guest-chat-messages" style="height: 280px; padding: 16px;"
+                    class="overflow-y-auto bg-slate-50 text-xs">
+                    <div style="margin-bottom: 12px; padding: 12px 16px;"
+                        class="bg-white rounded-2xl border border-slate-200 text-slate-700 max-w-[85%] leading-relaxed">
+                        Здравствуйте! Напишите, к какому врачу вы хотите записаться или задайте вопрос.
+                    </div>
                 </div>
+                <form id="guest-chat-form" autocomplete="off" novalidate style="padding: 14px;"
+                    class="bg-white border-t border-slate-100">
+                    @guest
+                        <input id="guest-chat-name" type="text" autocomplete="off" placeholder="Ваше имя (необязательно)"
+                            onfocus="this.placeholder=''"
+                            onblur="if(this.value==='') this.placeholder='Ваше имя (необязательно)'"
+                            style="margin-bottom: 10px; padding: 8px 12px;"
+                            class="w-full text-xs rounded-xl border-slate-200 focus:ring-sky-500 focus:border-sky-500 block">
+                    @else
+                        <input id="guest-chat-name" type="hidden" value="{{ auth()->user()->name }}">
+                    @endguest
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <input id="guest-chat-input" type="text" autocomplete="off" placeholder="Введите сообщение..."
+                            onfocus="this.placeholder=''"
+                            onblur="if(this.value==='') this.placeholder='Введите сообщение...'" style="padding: 8px 12px;"
+                            class="flex-1 min-w-0 text-xs rounded-xl border-slate-200 focus:ring-sky-500 focus:border-sky-500">
+                        <button type="submit" style="padding: 8px 14px;"
+                            class="bg-sky-600 text-white text-xs font-semibold rounded-xl hover:bg-sky-700 shrink-0 cursor-pointer">➤</button>
+                    </div>
+                </form>
             </div>
-            <form id="guest-chat-form" autocomplete="off" novalidate style="padding: 14px;"
-                class="bg-white border-t border-slate-100">
-                @guest
-                    <input id="guest-chat-name" type="text" autocomplete="off" placeholder="Ваше имя (необязательно)"
-                        style="margin-bottom: 10px; padding: 8px 12px;"
-                        class="w-full text-xs rounded-xl border-slate-200 focus:ring-sky-500 focus:border-sky-500 block">
-                @else
-                    <input id="guest-chat-name" type="hidden" value="{{ auth()->user()->name }}">
-                @endguest
-                <div style="display: flex; align-items: center; gap: 8px;">
-                    <input id="guest-chat-input" type="text" autocomplete="off" placeholder="Введите сообщение..."
-                        style="padding: 8px 12px;"
-                        class="flex-1 min-w-0 text-xs rounded-xl border-slate-200 focus:ring-sky-500 focus:border-sky-500">
-                    <button type="submit" style="padding: 8px 14px;"
-                        class="bg-sky-600 text-white text-xs font-semibold rounded-xl hover:bg-sky-700 shrink-0 cursor-pointer">➤</button>
-                </div>
-            </form>
+            <button type="button" id="chat-fab-btn" onclick="toggleGuestChat()"
+                style="padding: 14px 20px; outline: none; border: none;"
+                class="chat-fab-btn flex items-center gap-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-full shadow-lg font-semibold text-sm cursor-pointer">
+                <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round"
+                        d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
+                </svg>
+                <span>Чат с оператором</span>
+            </button>
         </div>
-
-        <button type="button" id="chat-fab-btn" onclick="toggleGuestChat()"
-            style="padding: 14px 20px; outline: none; border: none;"
-            class="chat-fab-btn flex items-center gap-2.5 bg-sky-600 hover:bg-sky-700 text-white rounded-full shadow-lg font-semibold text-sm cursor-pointer">
-            <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round"
-                    d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" />
-            </svg>
-            <span>Чат с оператором</span>
-        </button>
-    </div>
+    @endif
 </body>
 <script src="{{ asset('js/clinic.js') }}"></script>
-
 </html>

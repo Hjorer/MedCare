@@ -87,12 +87,20 @@ class AdminController extends Controller
 
     public function destroyDoctor(Request $request, Doctor $doctor)
     {
+        $userId = $doctor->user_id;
         $doctor->user()->delete();
+
         if ($request->wantsJson()) {
-            return response()->json(['ok' => true, 'message' => 'Врач удален']);
+            return response()->json([
+                'ok' => true,
+                'message' => 'Врач и его учетная запись удалены',
+                'user_id' => $userId,
+            ]);
         }
+
         return redirect()->route('admin.dashboard')->with('status', 'Врач удален.');
     }
+
 
     public function storeService(Request $request)
     {

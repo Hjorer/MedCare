@@ -34,14 +34,14 @@
                                 class="min-w-0 flex-1 block">
                                 <div class="flex items-center justify-between gap-2">
                                     <span class="text-xs font-bold text-slate-900 truncate">{{ $guestName }}</span>
+                                    <span class="font-normal text-[10px] text-slate-400">#{{ substr($sessionId, 0, 6) }}</span>
                                     <span
                                         class="text-[10px] text-slate-400 shrink-0">{{ optional($lastMessage?->created_at)->format('H:i') ?? '' }}</span>
                                 </div>
                                 <p class="text-xs text-slate-500 truncate mt-1">{{ $lastMessage?->message ?? '' }}</p>
                             </div>
-
                             <button type="button"
-                                onclick="ajaxDeleteChat(this, '{{ route('operator.chat.destroy', $sessionId) }}', '{{ csrf_token() }}')"
+                                onclick="ajaxDeleteChat(this, '{{ route('operator.chat.destroy', $sessionId) }}', '{{ csrf_token() }}', '{{ $sessionId }}')"
                                 title="Удалить чат" class="del-chat-btn shrink-0 ml-1">
                                 <svg class="icon-cross w-4 h-4" fill="none" stroke="currentColor" stroke-width="2"
                                     viewBox="0 0 24 24">
@@ -68,9 +68,13 @@
                         $currentGuest = optional($activeMessages->where('sender_type', 'guest')->first())->sender_name ?? 'Посетитель';
                     @endphp
 
-                    <div class="px-6 py-4 bg-white border-b border-slate-200 flex items-center justify-between">
+                    <div class="px-6 py-4 bg-white border-b border-slate-200 flex items-center gap-2">
                         <h4 id="op-active-guest-name" class="text-sm font-bold text-slate-900 truncate">{{ $currentGuest }}</h4>
+                        <span id="op-active-guest-id"
+                            class="text-xs text-slate-400 font-medium">#{{ substr($activeSession, 0, 6) }}</span>
                     </div>
+
+
 
                     <div id="operator-chat-feed" data-session="{{ $activeSession }}" data-count="{{ $activeMessages->count() }}"
                         class="p-6 overflow-y-auto flex-1">
@@ -99,12 +103,11 @@
                             Отправить ➤
                         </button>
                     </form>
-
-
                 @else
                     <div class="flex-1 flex flex-col items-center justify-center text-center p-8">
-                        <p class="text-sm font-bold text-slate-700">Выберите чат слева</p>
-                        <p class="text-xs text-slate-400 mt-1">Нажмите на диалог с пользователем, чтобы открыть переписку.</p>
+                        <p class="text-sm font-bold text-slate-700">Нет активных клиентов</p>
+                        <p class="text-xs text-slate-400 mt-1">Когда посетитель напишет в чат на сайте, диалог появится в списке
+                            слева.</p>
                     </div>
                 @endif
             </div>

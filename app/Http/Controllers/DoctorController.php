@@ -13,7 +13,7 @@ class DoctorController extends Controller
     {
         $doctor = auth()->user()->doctorProfile;
 
-        $appointments = $doctor
+        $allAppointments = $doctor
             ? Appointment::with(['patient', 'service'])
                 ->where('doctor_id', $doctor->id)
                 ->orderBy('appointment_date')
@@ -21,21 +21,24 @@ class DoctorController extends Controller
                 ->get()
             : collect();
 
+        $appointments = $allAppointments->whereIn('status', ['scheduled', 'in_progress'])->values();
+        $completedAppointments = $allAppointments->whereIn('status', ['completed', 'no_show'])->values();
+
         $selectedId = $request->query('appointment_id');
         $currentAppointment = $selectedId
             ? $appointments->where('id', $selectedId)->first()
-            : ($appointments->where('status', 'in_progress')->first() ?? $appointments->where('status', 'scheduled')->first());
+            : ($appointments->where('status', 'in_progress')->first() ?? $appointments->first());
 
         $patients = User::where('role', 'patient')->get();
         $services = $doctor ? Service::where('specialty_id', $doctor->specialty_id)->get() : Service::all();
 
-        return view('doctor.dashboard', compact('doctor', 'appointments', 'currentAppointment', 'patients', 'services'));
+        return view('doctor.dashboard', compact('doctor', 'appointments', 'completedAppointments', 'currentAppointment', 'patients', 'services'));
     }
 
     public function storeAppointment(Request $request)
     {
         $doctor = auth()->user()->doctorProfile;
-        if (! $doctor) {
+        if (!$doctor) {
             abort(403);
         }
 
@@ -62,7 +65,7 @@ class DoctorController extends Controller
     {
         $doctor = auth()->user()->doctorProfile;
 
-        if (! $doctor || $appointment->doctor_id !== $doctor->id) {
+        if (!$doctor || $appointment->doctor_id !== $doctor->id) {
             abort(403);
         }
 
@@ -78,6 +81,52 @@ class DoctorController extends Controller
             'notes' => $request->has('notes') ? $validated['notes'] : $appointment->notes,
         ]);
 
-        return redirect()->route('doctor.dashboard', ['appointment_id' => $appointment->id])->with('status', 'Данные приема сохранены.');
+        if ($request->wantsJson()) {
+            $next = Appointment::with(['patient', 'service'])
+                ->where('doctor_id', $doctor->id)
+                ->whereIn('status', ['scheduled', 'in_progress'])
+                ->orderBy('appointment_date')
+                ->orderBy('appointment_time')
+                ->first();
+
+            return response()->json([
+                'ok' => true,
+                'message' => $appointment->status === 'completed' ? 'Прием завершен и перенесен в карты пациентов' : 'Статус визита обновлен',
+                'status' => $appointment->status,
+                'visit' => [
+                    'id' => $appointment->id,
+                    'patient' => $appointment->patient?->name ?? ($appointment->guest_name . ' (Гость)'),
+                    'date' => \Carbon\Carbon::parse($appointment->appointment_date)->format('d.m.Y'),
+                    'service' => $appointment->service->name ?? 'Консультация',
+                    'diagnosis' => $appointment->diagnosis ?? 'Диагноз не указан',
+                    'notes' => $appointment->notes ?? 'Заметки отсутствуют.',
+                ],
+                'next' => $next ? [
+                    'id' => $next->id,
+                    'patient' => $next->patient?->name ?? ($next->guest_name . ' (Гость)'),
+                    'date' => \Carbon\Carbon::parse($next->appointment_date)->format('d.m.Y'),
+                    'status' => $next->status,
+                    'diagnosis' => $next->diagnosis ?? '',
+                    'notes' => $next->notes ?? '',
+                    'update_url' => route('doctor.appointments.update', $next),
+                ] : null,
+            ]);
+        }
+
+        return redirect()->route('doctor.dashboard')->with('status', 'Данные приема сохранены.');
+    }
+    public function records()
+    {
+        $doctor = auth()->user()->doctorProfile;
+        $completedAppointments = $doctor
+            ? Appointment::with(['patient', 'service'])
+                ->where('doctor_id', $doctor->id)
+                ->whereIn('status', ['completed', 'no_show'])
+                ->orderByDesc('appointment_date')
+                ->orderByDesc('appointment_time')
+                ->get()
+            : collect();
+
+        return view('doctor.records', compact('doctor', 'completedAppointments'));
     }
 }

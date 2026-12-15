@@ -101,7 +101,7 @@
                     </thead>
                     <tbody id="doctors-tbody" class="divide-y divide-slate-100 text-xs">
                         @foreach($doctors as $doc)
-                            <tr id="doc-row-{{ $doc->id }}" class="admin-doc-row"
+                            <tr id="doc-row-{{ $doc->id }}" data-user-id="{{ $doc->user_id }}" class="admin-doc-row"
                                 data-name="{{ mb_strtolower($doc->user->name) }}" data-spec="{{ $doc->specialty->name }}">
                                 <td class="py-4 px-6">
                                     <div class="flex items-center gap-3">
