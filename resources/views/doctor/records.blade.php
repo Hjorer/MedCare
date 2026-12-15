@@ -163,5 +163,7 @@
             </form>
         </div>
     </div>
-
 @endsection
+@push('scripts')
+    <script src="{{ asset('js/doctor-records.js') }}" data-page-script="1"></script>
+@endpush

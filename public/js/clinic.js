@@ -1,1844 +1,607 @@
 (function () {
-    if (window._clinicProfileBound) return;
-    window._clinicProfileBound = true;
+    if (window.ClinicCore) return;
 
-    function clearErrors(form) {
-        form.querySelectorAll('[id^="profile-"][id$="-error"], [id^="err-"]').forEach(el => {
-            el.textContent = '';
-            el.classList.add('hidden');
-        });
-    }
+    window.CLINIC_DEBUG = true;
 
-    function showValidationErrors(form, errors) {
-        Object.entries(errors || {}).forEach(([field, messages]) => {
-            const text = Array.isArray(messages) ? messages[0] : String(messages);
-            const target = form.id === 'profile-info-form'
-                ? document.getElementById(`profile-${field}-error`)
-                : document.getElementById(`err-${field}`);
-            if (target) {
-                target.textContent = text;
-                target.classList.remove('hidden');
+    const ClinicLog = {
+        _time() {
+            const now = new Date();
+            const isoDate = now.toLocaleDateString('ru-RU');
+            const time = now.toLocaleTimeString('ru-RU', { hour12: false });
+            const ms = String(now.getMilliseconds()).padStart(3, '0');
+            return `${isoDate} ${time}.${ms}`;
+        },
+        info(mod, msg, data = null) {
+            if (!window.CLINIC_DEBUG) return;
+            const p = `%c[${this._time()}] [${mod.toUpperCase()}]`;
+            const s = 'color: #0284C7; font-weight: bold;';
+            data !== null ? console.log(p, s, msg, data) : console.log(p, s, msg);
+        },
+        success(mod, msg, data = null) {
+            if (!window.CLINIC_DEBUG) return;
+            const p = `%c[${this._time()}] [${mod.toUpperCase()}] ✓`;
+            const s = 'color: #059669; font-weight: bold;';
+            data !== null ? console.log(p, s, msg, data) : console.log(p, s, msg);
+        },
+        warn(mod, msg, data = null) {
+            if (!window.CLINIC_DEBUG) return;
+            const p = `%c[${this._time()}] [${mod.toUpperCase()}] ⚠`;
+            const s = 'color: #D97706; font-weight: bold;';
+            data !== null ? console.warn(p, s, msg, data) : console.warn(p, s, msg);
+        },
+        error(mod, msg, ctx = {}) {
+            const timestamp = this._time();
+            const p = `%c[${timestamp}] [${mod.toUpperCase()}] ✖ ОШИБКА:`;
+            const s = 'color: #DC2626; font-weight: bold; background: #FEF2F2; padding: 2px 6px; border-radius: 4px;';
+            console.groupCollapsed(p, s, msg);
+            console.log('%cКогда:%c ' + timestamp, 'font-weight:bold;color:#475569;', 'color:#0F172A;');
+            console.log('%cГде (модуль / страница):%c ' + mod + ' → ' + window.location.pathname, 'font-weight:bold;color:#475569;', 'color:#0F172A;');
+            if (ctx.method || ctx.url) {
+                console.log('%cЗапрос:%c ' + (ctx.method || '') + ' ' + (ctx.url || ''), 'font-weight:bold;color:#475569;', 'color:#0284C7;');
             }
-        });
-    }
-
-    function setInfoEditMode(editing) {
-        const viewBlock = document.getElementById('profile-view-block');
-        const form = document.getElementById('profile-info-form');
-        const toggleBtn = document.getElementById('profile-edit-toggle');
-        if (!viewBlock || !form || !toggleBtn) return;
-
-        viewBlock.classList.toggle('hidden', editing);
-        form.classList.toggle('hidden', !editing);
-        toggleBtn.classList.toggle('hidden', editing);
-        clearErrors(form);
-    }
-
-    function setPasswordEditMode(editing) {
-        const form = document.getElementById('profile-password-form');
-        const toggleBtn = document.getElementById('profile-password-toggle');
-        if (!form || !toggleBtn) return;
-
-        form.classList.toggle('hidden', !editing);
-        toggleBtn.classList.toggle('hidden', editing);
-        clearErrors(form);
-        if (!editing) form.reset();
-    }
-
-    document.addEventListener('click', function (e) {
-        if (e.target.closest('#profile-edit-toggle')) {
-            setInfoEditMode(true);
-            document.getElementById('profile-name')?.focus();
-            return;
-        }
-        if (e.target.closest('#profile-edit-cancel')) {
-            const nameInput = document.getElementById('profile-name');
-            const emailInput = document.getElementById('profile-email');
-            const viewName = document.getElementById('profile-view-name');
-            const viewEmail = document.getElementById('profile-view-email');
-            if (nameInput && viewName) nameInput.value = viewName.textContent.trim();
-            if (emailInput && viewEmail) emailInput.value = viewEmail.textContent.trim();
-            setInfoEditMode(false);
-            return;
-        }
-        if (e.target.closest('#profile-password-toggle')) {
-            setPasswordEditMode(true);
-            document.getElementById('current_password')?.focus();
-            return;
-        }
-        if (e.target.closest('#profile-password-cancel')) {
-            setPasswordEditMode(false);
-        }
-    });
-
-    document.addEventListener('submit', async function (e) {
-        const form = e.target;
-        if (!(form instanceof HTMLFormElement)) return;
-        if (form.id !== 'profile-info-form' && form.id !== 'profile-password-form') return;
-
-        e.preventDefault();
-        e.stopImmediatePropagation();
-
-        const actionUrl = form.getAttribute('action');
-        if (!actionUrl) return;
-
-        clearErrors(form);
-        const btn = form.querySelector('button[type="submit"]');
-        const csrf = form.querySelector('input[name="_token"]')?.value
-            || document.querySelector('meta[name="csrf-token"]')?.content
-            || '';
-        if (btn) btn.disabled = true;
-
-        try {
-            const res = await fetch(actionUrl, {
-                method: 'POST',
-                headers: {
-                    'Accept': 'application/json',
-                    'X-CSRF-TOKEN': csrf
-                },
-                body: new FormData(form)
-            });
-
-            if (res.status === 422) {
-                const data = await res.json();
-                showValidationErrors(form, data.errors);
-                return;
+            if (ctx.status) {
+                console.log('%cHTTP Статус:%c ' + ctx.status, 'font-weight:bold;color:#475569;', 'color:#DC2626;font-weight:bold;');
             }
-            if (!res.ok) return;
-
-            if (form.id === 'profile-info-form') {
-                const newName = document.getElementById('profile-name')?.value.trim() || '';
-                const newEmail = document.getElementById('profile-email')?.value.trim() || '';
-                const viewName = document.getElementById('profile-view-name');
-                const viewEmail = document.getElementById('profile-view-email');
-                const headerName = document.querySelector('header .whitespace-nowrap');
-
-                if (viewName) viewName.textContent = newName;
-                if (viewEmail) viewEmail.textContent = newEmail;
-                if (headerName && newName) headerName.textContent = newName;
-
-                setInfoEditMode(false);
-                if (typeof showToast === 'function') showToast('Профиль обновлён');
-            } else {
-                setPasswordEditMode(false);
-                if (typeof showToast === 'function') showToast('Пароль обновлён');
-            }
-        } finally {
-            if (btn) btn.disabled = false;
-        }
-    }, true);
-})();
-
-(function () {
-    if (window._doctorDashboardAjaxBound) return;
-    window._doctorDashboardAjaxBound = true;
-
-    function applyQueueFilter() {
-        const status = document.getElementById("status-filter")?.value || "all";
-        document
-            .querySelectorAll("#doctor-queue-tbody .queue-row")
-            .forEach((row) => {
-                const match =
-                    status === "all" ||
-                    row.getAttribute("data-status") === status;
-                row.style.display = match ? "" : "none";
-            });
-    }
-
-    function clearNotesInputs() {
-        const diag = document.getElementById("cv-diagnosis");
-        const notes = document.getElementById("cv-notes");
-        if (diag) diag.value = "";
-        if (notes) notes.value = "";
-    }
-
-    async function refreshDoctorDashboard(
-        url = window.location.pathname,
-        pushHistory = false,
-    ) {
-        const target = new URL(url, window.location.origin);
-        target.searchParams.set("_t", String(Date.now()));
-
-        const res = await fetch(target.toString(), {
-            headers: { Accept: "text/html" },
-            cache: "no-store",
-        });
-        if (!res.ok) return;
-
-        const doc = new DOMParser().parseFromString(
-            await res.text(),
-            "text/html",
-        );
-        const ids = [
-            "kpi-queue-total",
-            "kpi-queue-waiting",
-            "kpi-queue-done",
-            "doctor-schedule-list",
-            "current-visit-card",
-            "doctor-queue-tbody",
-        ];
-
-        ids.forEach((id) => {
-            const nextEl = doc.getElementById(id);
-            const curEl = document.getElementById(id);
-            if (nextEl && curEl) {
-                curEl.innerHTML = nextEl.innerHTML;
-            }
-        });
-
-        clearNotesInputs();
-        applyQueueFilter();
-
-        if (pushHistory) {
-            window.history.pushState({ doctorUrl: url }, "", url);
-        }
-    }
-
-    document.addEventListener(
-        "change",
-        async function (e) {
-            if (e.target.id === "status-filter") {
-                applyQueueFilter();
-                return;
-            }
-
-            const sel = e.target.closest(".doctor-status-select");
-            if (!sel) return;
-
-            e.preventDefault();
-            e.stopImmediatePropagation();
-
-            const url = sel.dataset.statusUrl;
-            const csrf =
-                sel.dataset.csrf ||
-                document.querySelector('meta[name="csrf-token"]')?.content ||
-                "";
-            if (!url) return;
-
-            const fd = new FormData();
-            fd.append("_token", csrf);
-            fd.append("_method", "PATCH");
-            fd.append("status", sel.value);
-
-            sel.disabled = true;
-            try {
-                const res = await fetch(url, {
-                    method: "POST",
-                    headers: {
-                        Accept: "application/json",
-                        "X-CSRF-TOKEN": csrf,
-                    },
-                    body: fd,
-                });
-                if (res.ok) {
-                    await refreshDoctorDashboard(
-                        window.location.pathname,
-                        false,
-                    );
-                    if (typeof showToast === "function")
-                        showToast("Статус обновлен");
+            if (ctx.response && typeof ctx.response === 'object') {
+                if (ctx.response.message) {
+                    console.log('%cПричина (Backend):%c ' + ctx.response.message, 'font-weight:bold;color:#475569;', 'color:#DC2626;');
                 }
-            } finally {
-                sel.disabled = false;
-            }
-        },
-        true,
-    );
-
-    document.addEventListener(
-        "submit",
-        async function (e) {
-            const form = e.target;
-            if (!(form instanceof HTMLFormElement)) return;
-
-            const isNotes = form.id === "doctor-notes-form";
-            const isAdd = form.id === "doctor-add-form";
-            if (!isNotes && !isAdd) return;
-
-            e.preventDefault();
-            e.stopImmediatePropagation();
-
-            const actionUrl = form.getAttribute("action");
-            if (!actionUrl) return;
-
-            const csrf =
-                form.querySelector('input[name="_token"]')?.value ||
-                document.querySelector('meta[name="csrf-token"]')?.content ||
-                "";
-            const btn = form.querySelector('button[type="submit"]');
-            if (btn) btn.disabled = true;
-
-            try {
-                const fd = new FormData(form);
-                if (isNotes) {
-                    fd.set("status", "completed");
+                if (ctx.response.exception) {
+                    console.log('%cИсключение:%c ' + ctx.response.exception, 'font-weight:bold;color:#475569;', 'color:#7C3AED;');
                 }
-
-                const res = await fetch(actionUrl, {
-                    method: "POST",
-                    headers: {
-                        Accept: "application/json",
-                        "X-CSRF-TOKEN": csrf,
-                    },
-                    body: fd,
-                });
-                if (!res.ok) return;
-
-                if (isNotes) {
-                    clearNotesInputs();
-                    // Сбрасываем ?appointment_id=..., чтобы подтянулся следующий активный пациент
-                    window.history.replaceState(
-                        {},
-                        "",
-                        window.location.pathname,
-                    );
-                    await refreshDoctorDashboard(
-                        window.location.pathname,
-                        false,
-                    );
-                    if (typeof showToast === "function")
-                        showToast("Прием завершен и сохранен");
-                } else if (isAdd) {
-                    const modal = document.getElementById("doctor-add-modal");
-                    if (modal) {
-                        modal.classList.add("hidden");
-                        modal.classList.remove("flex");
-                    }
-                    form.reset();
-                    await refreshDoctorDashboard(window.location.href, false);
-                    if (typeof showToast === "function")
-                        showToast("Пациент записан");
+                if (ctx.response.file) {
+                    console.log('%cФайл и строка (PHP):%c ' + ctx.response.file + ':' + (ctx.response.line || '?'), 'font-weight:bold;color:#475569;', 'color:#B45309;');
                 }
-            } finally {
-                if (btn) btn.disabled = false;
-            }
-        },
-        true,
-    );
-
-    document.addEventListener(
-        "click",
-        async function (e) {
-            const link = e.target.closest("a.doctor-open-visit");
-            if (!link) return;
-
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            await refreshDoctorDashboard(link.href, true);
-        },
-        true,
-    );
-
-    window.addEventListener("popstate", function () {
-        if (document.getElementById("doctor-dashboard-root")) {
-            refreshDoctorDashboard(window.location.href, false);
-        }
-    });
-})();
-(function () {
-    if (window._clinicPatientSearchBound) return;
-    window._clinicPatientSearchBound = true;
-
-    function getMatchRank(option, q) {
-        if (!q) return 1;
-
-        const fullLabel = (option.dataset.label || "").toLowerCase().trim();
-        const namePart = (
-            option.querySelector("span")?.textContent || fullLabel
-        )
-            .toLowerCase()
-            .trim();
-        const emailPart = fullLabel.includes("(")
-            ? fullLabel
-                  .slice(fullLabel.lastIndexOf("(") + 1)
-                  .replace(")", "")
-                  .trim()
-            : "";
-
-        if (namePart.startsWith(q)) return 1;
-        if (namePart.split(/\s+/).some((word) => word.startsWith(q))) return 2;
-        if (emailPart.startsWith(q)) return 3;
-        if (namePart.includes(q) || emailPart.includes(q)) return 4;
-        return 0;
-    }
-
-    function filterPatients(query) {
-        const box = document.getElementById("op-patient-suggestions");
-        if (!box) return;
-
-        const q = query.trim().toLowerCase();
-        const options = Array.from(box.querySelectorAll(".op-patient-option"));
-        const empty = document.getElementById("op-patient-empty");
-
-        const matched = [];
-        options.forEach((item) => {
-            const rank = getMatchRank(item, q);
-            if (rank > 0) {
-                item.style.display = "";
-                item.classList.remove("hidden");
-                matched.push({ item, rank });
-            } else {
-                item.style.display = "none";
-                item.classList.add("hidden");
-            }
-        });
-
-        matched.sort((a, b) => a.rank - b.rank);
-        matched.forEach(({ item }) => {
-            box.insertBefore(item, empty || null);
-        });
-
-        if (empty) {
-            const showEmpty = matched.length === 0;
-            empty.style.display = showEmpty ? "" : "none";
-            empty.classList.toggle("hidden", !showEmpty);
-        }
-
-        box.classList.remove("hidden");
-    }
-
-    document.addEventListener("focusin", function (e) {
-        if (e.target.id === "op-patient-search") {
-            filterPatients(e.target.value);
-        }
-    });
-
-    document.addEventListener("input", function (e) {
-        if (e.target.id !== "op-patient-search") return;
-
-        const hiddenId = document.getElementById("op-patient-id");
-        if (hiddenId) hiddenId.value = "";
-        e.target.setCustomValidity("Выберите пациента из списка");
-        filterPatients(e.target.value);
-    });
-
-    document.addEventListener("click", function (e) {
-        const option = e.target.closest(".op-patient-option");
-        if (option) {
-            const search = document.getElementById("op-patient-search");
-            const hiddenId = document.getElementById("op-patient-id");
-            const box = document.getElementById("op-patient-suggestions");
-
-            if (hiddenId) hiddenId.value = option.dataset.id || "";
-            if (search) {
-                search.value = option.dataset.label || "";
-                search.setCustomValidity("");
-            }
-            if (box) box.classList.add("hidden");
-            return;
-        }
-
-        if (!e.target.closest("#op-patient-combobox")) {
-            document
-                .getElementById("op-patient-suggestions")
-                ?.classList.add("hidden");
-        }
-    });
-
-    document.addEventListener("reset", function (e) {
-        if (!e.target.closest("#operator-modal")) return;
-        const hiddenId = document.getElementById("op-patient-id");
-        const search = document.getElementById("op-patient-search");
-        if (hiddenId) hiddenId.value = "";
-        if (search) search.setCustomValidity("");
-        document
-            .getElementById("op-patient-suggestions")
-            ?.classList.add("hidden");
-    });
-})();
-(function () {
-    if (window._clinicOpTableBound) return;
-    window._clinicOpTableBound = true;
-
-    async function reloadOpTable(url, pushHistory) {
-        const fetchUrl = new URL(url, window.location.origin);
-        fetchUrl.searchParams.set("_t", String(Date.now()));
-
-        const res = await fetch(fetchUrl.toString(), {
-            headers: { Accept: "text/html" },
-            cache: "no-store",
-        });
-        if (!res.ok) return;
-
-        const doc = new DOMParser().parseFromString(
-            await res.text(),
-            "text/html",
-        );
-        const nextSection = doc.querySelector("table")?.closest("section");
-        const curSection = document.querySelector("table")?.closest("section");
-        if (nextSection && curSection) {
-            curSection.innerHTML = nextSection.innerHTML;
-        }
-
-        if (pushHistory) {
-            window.history.pushState({ clinicOpUrl: url }, "", url);
-        }
-    }
-
-    document.addEventListener(
-        "submit",
-        async function (e) {
-            const form = e.target;
-            if (!(form instanceof HTMLFormElement)) return;
-
-            const isCreate = Boolean(form.closest("#operator-modal"));
-            const isRowAction = Boolean(form.closest("table"));
-            if (!isCreate && !isRowAction) return;
-
-            e.preventDefault();
-            e.stopImmediatePropagation();
-
-            const actionUrl = form.getAttribute("action");
-            if (!actionUrl) return;
-
-            const csrf =
-                form.querySelector('input[name="_token"]')?.value ||
-                document.querySelector('meta[name="csrf-token"]')?.content ||
-                "";
-            const btn = form.querySelector('button[type="submit"]');
-            if (btn) btn.disabled = true;
-
-            try {
-                const res = await fetch(actionUrl, {
-                    method: "POST",
-                    headers: {
-                        Accept: "application/json, text/html",
-                        "X-CSRF-TOKEN": csrf,
-                    },
-                    body: new FormData(form),
-                });
-
-                if (!res.ok) return;
-
-                if (isCreate) {
-                    const modal = document.getElementById("operator-modal");
-                    if (modal) {
-                        modal.classList.add("hidden");
-                        modal.classList.remove("flex");
-                    }
-                    form.reset();
-                }
-
-                await reloadOpTable(window.location.href, false);
-            } finally {
-                if (btn) btn.disabled = false;
-            }
-        },
-        true,
-    );
-
-    document.addEventListener(
-        "click",
-        async function (e) {
-            const link = e.target.closest("section a");
-            if (!link || !link.href.includes("page=")) return;
-
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            await reloadOpTable(link.href, true);
-        },
-        true,
-    );
-})();
-(function () {
-    if (window._opChatSwitchCaptureBound) return;
-    window._opChatSwitchCaptureBound = true;
-
-    function esc(s) {
-        return String(s ?? "")
-            .replace(/&/g, "&amp;")
-            .replace(/</g, "&lt;")
-            .replace(/>/g, "&gt;")
-            .replace(/"/g, "&quot;")
-            .replace(/'/g, "&#39;");
-    }
-
-    async function loadChatMessages(sessionId) {
-        const feed = document.getElementById("operator-chat-feed");
-        if (!feed) return;
-
-        feed.dataset.session = sessionId;
-        feed.innerHTML = "";
-
-        try {
-            const res = await fetch(
-                "/operator/chat/session/" + encodeURIComponent(sessionId),
-                {
-                    headers: {
-                        Accept: "application/json",
-                        "X-Requested-With": "XMLHttpRequest",
-                    },
-                    cache: "no-store",
-                },
-            );
-
-            if (
-                res.ok &&
-                (res.headers.get("content-type") || "").includes(
-                    "application/json",
-                )
-            ) {
-                const json = await res.json();
-                const list = Array.isArray(json)
-                    ? json
-                    : json.messages || json.data || [];
-                feed.innerHTML = list
-                    .map((m) => {
-                        const isOp = m.sender_type === "operator";
-                        return `<div style="margin-bottom: 12px;" class="flex ${isOp ? "justify-end" : "justify-start"}">
-                        <div style="max-width: 70%;" class="px-4 py-3 rounded-2xl text-xs ${isOp ? "bg-sky-600 text-white" : "bg-white border border-slate-200 text-slate-800"}">
-                            <div class="flex items-center justify-between gap-4 text-[10px] opacity-75 mb-1">
-                                <span class="font-semibold">${esc(m.sender_name)}</span>
-                                <span>${esc(m.time || m.created_at_formatted || "")}</span>
-                            </div>
-                            <p class="leading-relaxed break-words">${esc(m.message)}</p>
-                        </div>
-                    </div>`;
-                    })
-                    .join("");
-                feed.dataset.count = String(list.length);
-                feed.scrollTop = feed.scrollHeight;
-                return;
-            }
-        } catch (err) {
-            console.error("JSON fetch error:", err);
-        }
-        const pageUrl =
-            window.location.pathname +
-            "?session=" +
-            encodeURIComponent(sessionId);
-        const pageRes = await fetch(pageUrl, { cache: "no-store" });
-        if (!pageRes.ok) return;
-        const doc = new DOMParser().parseFromString(
-            await pageRes.text(),
-            "text/html",
-        );
-        const nextFeed = doc.getElementById("operator-chat-feed");
-        if (nextFeed) {
-            feed.innerHTML = nextFeed.innerHTML;
-            feed.dataset.count = nextFeed.dataset.count || "0";
-            feed.scrollTop = feed.scrollHeight;
-        }
-    }
-    document.addEventListener(
-        "click",
-        function (e) {
-            if (e.target.closest(".del-chat-btn")) return;
-
-            const item = e.target.closest(".op-chat-item");
-            if (!item) return;
-
-            const sessionId = item.id.replace("chat-item-", "");
-            if (!sessionId) return;
-
-            e.preventDefault();
-            e.stopImmediatePropagation();
-
-            window.currentOpSessionId = sessionId;
-
-            document.querySelectorAll(".op-chat-item").forEach((el) => {
-                el.style.backgroundColor = "";
-                el.style.borderLeft = "";
-            });
-            item.style.backgroundColor = "#F0F9FF";
-            item.style.borderLeft = "3px solid #0284C7";
-
-            const guestName =
-                item.querySelector(".font-bold")?.textContent.trim() ||
-                "Посетитель";
-            const nameEl = document.getElementById("op-active-guest-name");
-            const idEl = document.getElementById("op-active-guest-id");
-            if (nameEl) nameEl.textContent = guestName;
-            if (idEl) idEl.textContent = "#" + sessionId.substring(0, 6);
-
-            loadChatMessages(sessionId);
-        },
-        true,
-    );
-})();
-
-(function () {
-    if (window._clinicOpAppointmentsBound) return;
-    window._clinicOpAppointmentsBound = true;
-
-    async function reloadAppointments(url, pushHistory) {
-        const res = await fetch(url, {
-            headers: { "X-Requested-With": "XMLHttpRequest" },
-            cache: "no-store",
-        });
-        if (!res.ok) return;
-
-        const html = await res.text();
-        const doc = new DOMParser().parseFromString(html, "text/html");
-
-        const nextSection = doc.querySelector("table")?.closest("section");
-        const curSection = document.querySelector("table")?.closest("section");
-        if (nextSection && curSection) {
-            curSection.innerHTML = nextSection.innerHTML;
-        }
-
-        if (pushHistory) {
-            window.history.pushState({ clinicOpUrl: url }, "", url);
-        }
-    }
-
-    document.addEventListener(
-        "submit",
-        async function (e) {
-            const form = e.target;
-            if (
-                !(form instanceof HTMLFormElement) ||
-                !form.closest("#operator-modal")
-            )
-                return;
-
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            if (form.dataset.sending === "1") return;
-
-            const btn = form.querySelector('button[type="submit"]');
-            form.dataset.sending = "1";
-            if (btn) btn.disabled = true;
-
-            try {
-                const res = await fetch(form.action, {
-                    method: "POST",
-                    headers: {
-                        "X-Requested-With": "XMLHttpRequest",
-                        Accept: "application/json, text/html",
-                    },
-                    body: new FormData(form),
-                });
-
-                if (res.ok) {
-                    const modal = document.getElementById("operator-modal");
-                    if (modal) {
-                        modal.classList.add("hidden");
-                        modal.classList.remove("flex");
-                    }
-                    form.reset();
-                    await reloadAppointments(window.location.href, false);
-                    if (typeof showToast === "function")
-                        showToast("Запись создана");
-                }
-            } finally {
-                form.dataset.sending = "0";
-                if (btn) btn.disabled = false;
-            }
-        },
-        true,
-    );
-
-    document.addEventListener(
-        "click",
-        async function (e) {
-            const link = e.target.closest("section a");
-            if (!link || !link.href.includes("page=")) return;
-
-            e.preventDefault();
-            e.stopImmediatePropagation();
-            await reloadAppointments(link.href, true);
-        },
-        true,
-    );
-
-    window.addEventListener("popstate", function () {
-        if (document.getElementById("operator-modal")) {
-            reloadAppointments(window.location.href, false);
-        }
-    });
-})();
-function highlightAndScrollTo(hash) {
-    if (!hash || hash.length <= 1) return;
-    const target = document.querySelector(hash);
-    if (!target) return;
-
-    const topPos = target.getBoundingClientRect().top + window.scrollY - 88;
-    window.scrollTo({ top: topPos, behavior: "smooth" });
-    target.classList.remove("section-highlight");
-    void target.offsetWidth;
-    target.classList.add("section-highlight");
-}
-
-document.addEventListener("DOMContentLoaded", function () {
-    if (window.location.hash) {
-        setTimeout(() => highlightAndScrollTo(window.location.hash), 120);
-    }
-
-    document.querySelectorAll("#sidebar-nav .nav-link").forEach((link) => {
-        link.addEventListener("click", function (e) {
-            const href = this.getAttribute("href") || "";
-            const linkUrl = new URL(href, window.location.origin);
-
-            if (linkUrl.pathname === window.location.pathname) {
-                e.preventDefault();
-
-                if (linkUrl.hash && linkUrl.hash.length > 1) {
-                    highlightAndScrollTo(linkUrl.hash);
-                } else {
-                    window.scrollTo({ top: 0, behavior: "smooth" });
+                if (ctx.response.errors) {
+                    console.log('%cОшибки валидации:%c', 'font-weight:bold;color:#475569;', ctx.response.errors);
                 }
             }
-
-            document
-                .querySelectorAll("#sidebar-nav .nav-link")
-                .forEach((el) => {
-                    el.classList.remove("bg-sky-50", "text-sky-700");
-                    el.classList.add("text-slate-600", "hover:bg-slate-50");
-                });
-            this.classList.remove("text-slate-600", "hover:bg-slate-50");
-            this.classList.add("bg-sky-50", "text-sky-700");
-        });
-    });
-});
-
-function showToast(text) {
-    let toast = document.getElementById("clinic-toast");
-    if (!toast) {
-        toast = document.createElement("div");
-        toast.id = "clinic-toast";
-        toast.style.cssText =
-            "position:fixed;bottom:24px;right:24px;z-index:99;padding:12px 18px;background:#0F172A;color:#fff;border-radius:12px;font-size:12px;font-weight:600;box-shadow:0 10px 25px rgba(0,0,0,0.15);transition:opacity 0.25s ease;";
-        document.body.appendChild(toast);
-    }
-    toast.innerText = "✓ " + text;
-    toast.style.opacity = "1";
-    clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => {
-        toast.style.opacity = "0";
-    }, 2500);
-}
-
-async function ajaxDeleteRow(btn, url, csrf) {
-    const row = btn.closest("tr");
-    const res = await fetch(url, {
-        method: "DELETE",
-        headers: { Accept: "application/json", "X-CSRF-TOKEN": csrf },
-    });
-    if (res.ok && row) {
-        const data = await res.json();
-        row.style.transition = "opacity 0.25s ease, transform 0.25s ease";
-        row.style.opacity = "0";
-        row.style.transform = "translateX(12px)";
-        setTimeout(() => row.remove(), 250);
-
-        if (data.user_id) {
-            const userRow = document.getElementById("user-row-" + data.user_id);
-            if (userRow) {
-                userRow.style.transition = "opacity 0.25s ease";
-                userRow.style.opacity = "0";
-                setTimeout(() => userRow.remove(), 250);
-            }
+            console.log('%cПолный контекст:%c', 'font-weight:bold;color:#475569;', ctx);
+            console.trace('Стек вызова (JS):');
+            console.groupEnd();
         }
-
-        showToast(data.message || "Удалено");
-    }
-}
-
-async function ajaxChangeRole(selectEl, url, csrf) {
-    const res = await fetch(url, {
-        method: "PATCH",
-        headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            "X-CSRF-TOKEN": csrf,
-        },
-        body: JSON.stringify({ role: selectEl.value }),
-    });
-    if (res.ok) {
-        const data = await res.json();
-        showToast(data.message || "Роль сохранена");
-    }
-}
-
-function filterAdminDoctors() {
-    const q = (
-        document.getElementById("admin-doc-search")?.value || ""
-    ).toLowerCase();
-    const spec = document.getElementById("admin-doc-spec")?.value || "all";
-    document.querySelectorAll(".admin-doc-row").forEach((row) => {
-        const name = row.dataset.name || "";
-        const rowSpec = row.dataset.spec || "";
-        const matchName = name.includes(q);
-        const matchSpec = spec === "all" || rowSpec === spec;
-        row.style.display = matchName && matchSpec ? "" : "none";
-    });
-}
-function openEditDoctor(id, name, specialtyId, schedule) {
-    document.getElementById("edit-doc-id").value = id;
-    document.getElementById("edit-doc-name").value = name;
-    document.getElementById("edit-doc-spec").value = specialtyId;
-    document.getElementById("edit-doc-schedule").value = schedule;
-    const modal = document.getElementById("edit-doctor-modal");
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
-}
-
-async function submitEditDoctor(e, csrf) {
-    e.preventDefault();
-    const id = document.getElementById("edit-doc-id").value;
-    const name = document.getElementById("edit-doc-name").value;
-    const specialtyId = document.getElementById("edit-doc-spec").value;
-    const schedule = document.getElementById("edit-doc-schedule").value;
-
-    const res = await fetch("/admin/doctors/" + id, {
-        method: "PATCH",
-        headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            "X-CSRF-TOKEN": csrf,
-        },
-        body: JSON.stringify({
-            name: name,
-            specialty_id: specialtyId,
-            schedule: schedule,
-        }),
-    });
-
-    if (res.ok) {
-        const data = await res.json();
-        const row = document.getElementById("doc-row-" + id);
-        if (row) {
-            row.querySelector(".doc-name-cell").innerText = data.name;
-            row.querySelector(".doc-spec-cell").innerText = data.specialty;
-            row.querySelector(".doc-sched-cell").innerText = data.schedule;
-        }
-        document.getElementById("edit-doctor-modal").classList.add("hidden");
-        document.getElementById("edit-doctor-modal").classList.remove("flex");
-        showToast(data.message);
-    }
-}
-
-function openEditService(id, name, price) {
-    document.getElementById("edit-srv-id").value = id;
-    document.getElementById("edit-srv-name").value = name;
-    document.getElementById("edit-srv-price").value = price;
-    const modal = document.getElementById("edit-service-modal");
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
-}
-
-async function submitEditService(e, csrf) {
-    e.preventDefault();
-    const id = document.getElementById("edit-srv-id").value;
-    const name = document.getElementById("edit-srv-name").value;
-    const price = document.getElementById("edit-srv-price").value;
-
-    const res = await fetch("/admin/services/" + id, {
-        method: "PATCH",
-        headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            "X-CSRF-TOKEN": csrf,
-        },
-        body: JSON.stringify({ name: name, price: price }),
-    });
-
-    if (res.ok) {
-        const data = await res.json();
-        const row = document.getElementById("srv-row-" + id);
-        if (row) {
-            row.querySelector(".srv-name-cell").innerText = data.name;
-            row.querySelector(".srv-price-cell").innerText = data.price;
-        }
-        document.getElementById("edit-service-modal").classList.add("hidden");
-        document.getElementById("edit-service-modal").classList.remove("flex");
-        showToast(data.message);
-    }
-}
-document.addEventListener("DOMContentLoaded", function () {
-    document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
-        anchor.addEventListener("click", function (e) {
-            const href = this.getAttribute("href");
-            if (href.length > 1) {
-                const target = document.querySelector(href);
-                if (target) {
-                    e.preventDefault();
-                    const topPos =
-                        target.getBoundingClientRect().top +
-                        window.scrollY -
-                        88;
-                    window.scrollTo({ top: topPos, behavior: "smooth" });
-                    target.classList.remove("section-highlight");
-                    void target.offsetWidth;
-                    target.classList.add("section-highlight");
-                }
-            }
-        });
-    });
-
-    const gWidget = document.getElementById("chat-widget");
-    const gBox = document.getElementById("chat-box");
-    const gFab = document.getElementById("chat-fab-btn");
-    const gMsgs = document.getElementById("guest-chat-messages");
-    const gForm = document.getElementById("guest-chat-form");
-
-    if (gWidget && gBox && gFab) {
-        const fetchUrl = gWidget.dataset.fetchUrl;
-        const sendUrl = gWidget.dataset.sendUrl;
-        const csrf = gWidget.dataset.csrf;
-        async function loadGuestMsgs() {
-            const res = await fetch(fetchUrl, {
-                headers: { Accept: "application/json" },
-            });
-            if (!res.ok) return;
-            const list = await res.json();
-
-            const firstGuestMsg = list.find((m) => m.sender_type === "guest");
-            const nameInput = document.getElementById("guest-chat-name");
-            if (firstGuestMsg && nameInput && nameInput.type !== "hidden") {
-                nameInput.value = firstGuestMsg.sender_name;
-                nameInput.style.display = "none";
-            }
-
-            let html =
-                '<div style="margin-bottom: 12px; padding: 12px 16px;" class="bg-white rounded-2xl border border-slate-200 text-slate-700 max-w-[85%] leading-relaxed">Здравствуйте! Напишите, к какому врачу вы хотите записаться или задайте вопрос.</div>';
-            list.forEach((msg) => {
-                const isGuest = msg.sender_type === "guest";
-                html += `<div style="margin-bottom: 12px;" class="flex ${isGuest ? "justify-end" : "justify-start"}">
-                    <div style="padding: 12px 16px;" class="rounded-2xl max-w-[85%] leading-relaxed ${isGuest ? "bg-sky-600 text-white" : "bg-white border border-slate-200 text-slate-800"}">
-                        <p class="text-[11px] opacity-80 mb-1 font-medium">${msg.sender_name}</p>
-                        <p class="break-words">${msg.message}</p>
-                    </div>
-                </div>`;
-            });
-            gMsgs.innerHTML = html;
-            gMsgs.scrollTop = gMsgs.scrollHeight;
-        }
-        if (typeof gForm !== "undefined" && gForm) {
-            gForm.addEventListener("submit", async function (e) {
-                e.preventDefault();
-                const input = document.getElementById("guest-chat-input");
-                const name = document.getElementById("guest-chat-name").value;
-                const message = input.value.trim();
-                if (!message) return;
-                input.value = "";
-                const res = await fetch(sendUrl, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        Accept: "application/json",
-                        "X-CSRF-TOKEN": csrf,
-                    },
-                    body: JSON.stringify({
-                        sender_name: name,
-                        message: message,
-                    }),
-                });
-                if (res.ok) await loadGuestMsgs();
-            });
-        }
-
-        setInterval(() => {
-            if (!gBox.classList.contains("hidden")) loadGuestMsgs();
-        }, 3000);
-    }
-});
-
-function openEditUser(id, name, email, role) {
-    document.getElementById("edit-usr-id").value = id;
-    document.getElementById("edit-usr-name").value = name;
-    document.getElementById("edit-usr-email").value = email;
-    document.getElementById("edit-usr-role").value = role;
-    const modal = document.getElementById("edit-user-modal");
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
-}
-
-async function submitEditUser(e, csrf) {
-    e.preventDefault();
-    const id = document.getElementById("edit-usr-id").value;
-    const name = document.getElementById("edit-usr-name").value;
-    const email = document.getElementById("edit-usr-email").value;
-    const role = document.getElementById("edit-usr-role").value;
-
-    const res = await fetch("/admin/users/" + id + "/details", {
-        method: "PATCH",
-        headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            "X-CSRF-TOKEN": csrf,
-        },
-        body: JSON.stringify({ name: name, email: email, role: role }),
-    });
-
-    if (res.ok) {
-        const data = await res.json();
-        const row = document.getElementById("user-row-" + id);
-        if (row) {
-            row.querySelector(".usr-name-cell").innerText = data.name;
-            row.querySelector(".usr-email-cell").innerText = data.email;
-            const sel = row.querySelector('select[name="role"]');
-            if (sel) sel.value = data.role;
-        }
-        document.getElementById("edit-user-modal").classList.add("hidden");
-        document.getElementById("edit-user-modal").classList.remove("flex");
-        showToast(data.message);
-    }
-}
-async function submitAddDoctor(e, csrf) {
-    e.preventDefault();
-    const form = e.target;
-    const formData = new FormData(form);
-    const payload = Object.fromEntries(formData.entries());
-
-    const res = await fetch(form.action, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            "X-CSRF-TOKEN": csrf,
-        },
-        body: JSON.stringify(payload),
-    });
-
-    if (res.ok) {
-        const data = await res.json();
-        const d = data.doctor;
-        const u = data.user;
-
-        const docTbody = document.getElementById("doctors-tbody");
-        if (docTbody) {
-            docTbody.insertAdjacentHTML(
-                "afterbegin",
-                `
-                <tr id="doc-row-${d.id}" class="admin-doc-row" data-name="${d.name.toLowerCase()}" data-spec="${d.specialty}">
-                    <td class="py-4 px-6">
-                        <div class="flex items-center gap-3">
-                            <div class="w-9 h-9 shrink-0 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center">
-                                <img src="/icons/profile icon.svg" alt="" class="w-4 h-4 opacity-60">
-                            </div>
-                            <div>
-                                <p class="doc-name-cell font-bold text-slate-900">${d.name}</p>
-                                <p class="text-[11px] text-slate-400">${d.email}</p>
-                            </div>
-                        </div>
-                    </td>
-                    <td class="doc-spec-cell py-4 px-6 text-slate-700">${d.specialty}</td>
-                    <td class="doc-sched-cell py-4 px-6 text-slate-500">${d.schedule}</td>
-                    <td class="py-4 px-6"><span class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-emerald-50 text-emerald-600">Доступен</span></td>
-                    <td class="py-4 px-6 text-right space-x-3">
-                        <button type="button" onclick="openEditDoctor(${d.id}, '${d.name}', ${d.specialty_id}, '${d.schedule}')" class="font-medium text-sky-600 hover:underline">Изменить</button>
-                        <button type="button" onclick="ajaxDeleteRow(this, '/admin/doctors/${d.id}', '${csrf}')" class="font-medium text-red-500 hover:underline">Удалить</button>
-                    </td>
-                </tr>
-            `,
-            );
-        }
-
-        const usrTbody = document.getElementById("users-tbody");
-        if (usrTbody) {
-            usrTbody.insertAdjacentHTML(
-                "afterbegin",
-                `
-                <tr id="user-row-${u.id}">
-                    <td class="py-3.5 px-6">
-                        <p class="usr-name-cell font-bold text-slate-900">${u.name}</p>
-                        <p class="usr-email-cell text-[11px] text-slate-400">${u.email}</p>
-                    </td>
-                    <td class="py-3.5 px-6">
-                        <select name="role" style="padding-right: 32px;" onchange="ajaxChangeRole(this, '/admin/users/${u.id}/role', '${csrf}')" class="text-xs font-medium rounded-lg border border-slate-200 bg-white py-1.5 px-3 text-slate-700 focus:ring-sky-500 focus:border-sky-500 min-w-[120px]">
-                            <option value="admin">Admin</option>
-                            <option value="doctor" selected>Doctor</option>
-                            <option value="operator">Operator</option>
-                            <option value="patient">Patient</option>
-                        </select>
-                    </td>
-                    <td class="py-3.5 px-6 text-right">
-                        <button type="button" onclick="openEditUser(${u.id}, '${u.name}', '${u.email}', '${u.role}')" class="font-medium text-sky-600 hover:underline">Настроить</button>
-                    </td>
-                </tr>
-            `,
-            );
-        }
-
-        form.reset();
-        document.getElementById("add-doctor-modal").classList.add("hidden");
-        document.getElementById("add-doctor-modal").classList.remove("flex");
-        showToast(data.message);
-    } else {
-        const err = await res.json();
-        showToast(
-            err.message ||
-                "Ошибка при добавлении (возможно, такой email уже занят)",
-        );
-    }
-}
-function toggleGuestChat() {
-    const box = document.getElementById("chat-box");
-    const fab = document.getElementById("chat-fab-btn");
-    if (!box) return;
-
-    if (box.classList.contains("hidden")) {
-        box.classList.remove("hidden");
-        box.classList.add("flex");
-        if (fab) fab.style.setProperty("display", "none", "important");
-        if (typeof window._loadGuestMsgs === "function")
-            window._loadGuestMsgs();
-    } else {
-        box.classList.add("hidden");
-        box.classList.remove("flex");
-        if (fab) fab.style.setProperty("display", "flex", "important");
-    }
-}
-
-async function submitAddService(e, csrf) {
-    e.preventDefault();
-    const form = e.target;
-    const formData = new FormData(form);
-    const payload = Object.fromEntries(formData.entries());
-
-    const res = await fetch(form.action, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            "X-CSRF-TOKEN": csrf,
-        },
-        body: JSON.stringify(payload),
-    });
-
-    if (res.ok) {
-        const data = await res.json();
-        const s = data.service;
-        const srvTbody = document.getElementById("services-tbody");
-        if (srvTbody) {
-            srvTbody.insertAdjacentHTML(
-                "afterbegin",
-                `
-                <tr id="srv-row-${s.id}">
-                    <td class="srv-name-cell py-4 px-6 font-medium text-slate-900">${s.name}</td>
-                    <td class="srv-price-cell py-4 px-6 font-bold text-slate-900">${s.price}</td>
-                    <td class="py-4 px-6 text-right space-x-3">
-                        <button type="button" onclick="openEditService(${s.id}, '${s.name}', ${s.price_raw})" class="font-medium text-sky-600 hover:underline">Изменить</button>
-                        <button type="button" onclick="ajaxDeleteRow(this, '/admin/services/${s.id}', '${csrf}')" class="text-red-500 hover:underline font-bold">✕</button>
-                    </td>
-                </tr>
-            `,
-            );
-        }
-        form.reset();
-        document.getElementById("add-service-modal").classList.add("hidden");
-        document.getElementById("add-service-modal").classList.remove("flex");
-        showToast(data.message);
-    }
-}
-async function deleteUserFromModal(csrf) {
-    const id = document.getElementById("edit-usr-id").value;
-    if (!id) return;
-
-    const res = await fetch("/admin/users/" + id, {
-        method: "DELETE",
-        headers: { Accept: "application/json", "X-CSRF-TOKEN": csrf },
-    });
-
-    const data = await res.json();
-
-    if (res.ok) {
-        const row = document.getElementById("user-row-" + id);
-        if (row) {
-            row.style.transition = "opacity 0.25s ease";
-            row.style.opacity = "0";
-            setTimeout(() => row.remove(), 250);
-        }
-        document.getElementById("edit-user-modal").classList.add("hidden");
-        document.getElementById("edit-user-modal").classList.remove("flex");
-        showToast(data.message || "Пользователь удален");
-    } else {
-        showToast(data.message || "Ошибка при удалении");
-    }
-    const docRow = document.querySelector(`tr[data-user-id="${id}"]`);
-    if (docRow) {
-        docRow.style.transition = "opacity 0.25s ease";
-        docRow.style.opacity = "0";
-        setTimeout(() => docRow.remove(), 250);
-    }
-}
-function selectBookingDate(btn, isoDate, labelDate) {
-    activateStep(2);
-    document.getElementById("selected-date-input").value = isoDate;
-    document.getElementById("summary-date").innerText = labelDate;
-    document.querySelectorAll(".date-btn").forEach((el) => {
-        el.classList.remove("bg-sky-600", "text-white");
-        el.classList.add("bg-slate-50", "text-slate-700");
-    });
-    btn.classList.remove("bg-slate-50", "text-slate-700");
-    btn.classList.add("bg-sky-600", "text-white");
-}
-
-function selectBookingTime(btn, timeVal, labelTime) {
-    activateStep(3);
-    document.getElementById("selected-time-input").value = timeVal;
-    document.getElementById("summary-time").innerText = labelTime;
-    document.querySelectorAll(".time-btn").forEach((el) => {
-        el.classList.remove("border-sky-500", "bg-sky-50", "text-sky-600");
-        el.classList.add("border-slate-200", "bg-white", "text-slate-700");
-    });
-    btn.classList.remove("border-slate-200", "bg-white", "text-slate-700");
-    btn.classList.add("border-sky-500", "bg-sky-50", "text-sky-600");
-}
-
-function updateFee() {
-    const sel = document.getElementById("service-select");
-    const price = sel.options[sel.selectedIndex].getAttribute("data-price");
-    if (price) document.getElementById("fee-display").innerText = price + " ₽";
-}
-
-function openRecordModal(doctor, date, diagnosis, notes) {
-    document.getElementById("rec-meta").innerText =
-        doctor + " • Прием от " + date;
-    document.getElementById("rec-diagnosis").innerText = diagnosis;
-    document.getElementById("rec-notes").innerText = notes;
-    const modal = document.getElementById("record-modal");
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
-}
-function activateStep(stepNum) {
-    document.querySelectorAll(".step-tab").forEach((el) => {
-        el.classList.remove("bg-sky-50", "text-sky-600");
-        el.classList.add("bg-slate-50", "text-slate-700");
-    });
-    const activeTab = document.getElementById("step-tab-" + stepNum);
-    if (activeTab) {
-        activeTab.classList.remove("bg-slate-50", "text-slate-700");
-        activeTab.classList.add("bg-sky-50", "text-sky-600");
-    }
-}
-document.querySelectorAll("#sidebar-nav .nav-link").forEach((link) => {
-    link.addEventListener("click", function () {
-        document.querySelectorAll("#sidebar-nav .nav-link").forEach((el) => {
-            el.classList.remove("bg-sky-50", "text-sky-700");
-            el.classList.add("text-slate-600", "hover:bg-slate-50");
-        });
-        this.classList.remove("text-slate-600", "hover:bg-slate-50");
-        this.classList.add("bg-sky-50", "text-sky-700");
-    });
-});
-let isSendingGuest = false;
-if (gForm) {
-    gForm.addEventListener("submit", async function (e) {
-        e.preventDefault();
-        e.stopImmediatePropagation();
-        if (isSendingGuest) return;
-
-        const input = document.getElementById("guest-chat-input");
-        const name = document.getElementById("guest-chat-name").value;
-        const message = input.value.trim();
-        if (!message) return;
-
-        isSendingGuest = true;
-        input.value = "";
-
-        try {
-            const res = await fetch(sendUrl, {
-                method: "POST",
-                headers: {
-                    "Content-Type": "application/json",
-                    Accept: "application/json",
-                    "X-CSRF-TOKEN": csrf,
-                },
-                body: JSON.stringify({ sender_name: name, message: message }),
-            });
-            if (res.ok) await loadGuestMsgs();
-        } finally {
-            isSendingGuest = false;
-        }
-    });
-}
-async function loadSupportMessages() {
-    const modal = document.getElementById("support-modal");
-    const box = document.getElementById("chat-messages");
-    if (!modal || !box) return;
-
-    const res = await fetch(modal.dataset.fetchUrl, {
-        headers: { Accept: "application/json" },
-    });
-    if (!res.ok) return;
-    const list = await res.json();
-
-    let html = `<div style="margin-bottom: 12px; padding: 12px 16px;" class="bg-white rounded-2xl border border-slate-200 text-slate-700 max-w-[85%] leading-relaxed">${modal.dataset.greeting}</div>`;
-    list.forEach((msg) => {
-        const isGuest = msg.sender_type === "guest";
-        html += `<div style="margin-bottom: 12px;" class="flex ${isGuest ? "justify-end" : "justify-start"}">
-            <div style="padding: 12px 16px;" class="rounded-2xl max-w-[85%] leading-relaxed ${isGuest ? "bg-sky-600 text-white" : "bg-white border border-slate-200 text-slate-800"}">
-                <p class="text-[11px] opacity-80 mb-1 font-medium">${msg.sender_name}</p>
-                <p class="break-words">${msg.message}</p>
-            </div>
-        </div>`;
-    });
-    box.innerHTML = html;
-    box.scrollTop = box.scrollHeight;
-}
-
-function toggleChat() {
-    const modal = document.getElementById("support-modal");
-    if (!modal) return;
-    modal.classList.toggle("hidden");
-    modal.classList.toggle("flex");
-    if (!modal.classList.contains("hidden")) {
-        loadSupportMessages();
-    }
-}
-
-async function sendSupportMessage(e) {
-    e.preventDefault();
-    const modal = document.getElementById("support-modal");
-    const form = document.getElementById("chat-form");
-    const input = document.getElementById("chat-input");
-    if (!modal || !form || !input || form.dataset.sending === "1") return;
-
-    const message = input.value.trim();
-    if (!message) return;
-
-    form.dataset.sending = "1";
-    input.value = "";
-
-    try {
-        const res = await fetch(modal.dataset.sendUrl, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Accept: "application/json",
-                "X-CSRF-TOKEN": modal.dataset.csrf,
-            },
-            body: JSON.stringify({
-                sender_name: modal.dataset.sender,
-                message: message,
-            }),
-        });
-        if (res.ok) await loadSupportMessages();
-    } finally {
-        form.dataset.sending = "0";
-    }
-}
-
-if (document.getElementById("support-modal") && !window._supportPollStarted) {
-    window._supportPollStarted = true;
-    setInterval(() => {
-        const modal = document.getElementById("support-modal");
-        if (modal && !modal.classList.contains("hidden")) loadSupportMessages();
-    }, 3000);
-}
-function filterQueue(status) {
-    document.querySelectorAll(".queue-row").forEach((row) => {
-        if (status === "all" || row.getAttribute("data-status") === status) {
-            row.style.display = "";
-        } else {
-            row.style.display = "none";
-        }
-    });
-}
-function openDoctorNotesModal(patient, date, diagnosis, notes) {
-    document.getElementById("doc-note-meta").innerText =
-        patient + " • Визит от " + date;
-    document.getElementById("doc-note-diagnosis").innerText = diagnosis;
-    document.getElementById("doc-note-text").innerText = notes;
-    const modal = document.getElementById("doctor-notes-modal");
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
-}
-async function ajaxDoctorStatus(selectEl, id, url, csrf) {
-    const status = selectEl.value;
-    const res = await fetch(url, {
-        method: "PATCH",
-        headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            "X-CSRF-TOKEN": csrf,
-        },
-        body: JSON.stringify({ status: status }),
-    });
-    const palette = {
-        completed: { bg: "#ECFDF5", text: "#059669" },
-        in_progress: { bg: "#F0F9FF", text: "#0284C7" },
-        no_show: { bg: "#FEF2F2", text: "#DC2626" },
-        scheduled: { bg: "#F1F5F9", text: "#334155" },
     };
-    const c = palette[status] || palette.scheduled;
-    selectEl.style.backgroundColor = c.bg;
-    selectEl.style.color = c.text;
-    if (res.ok) {
-        const data = await res.json();
-        showToast(data.message);
+    const _activeRequests = new Set();
 
-        if (status === "completed" || status === "no_show") {
-            moveVisitToRecords(data.visit, status);
-            updateCurrentVisitCard(data.next);
-        } else {
-            const row = document.getElementById("queue-row-" + id);
-            if (row) row.dataset.status = status;
-            selectEl.className =
-                "text-[11px] font-semibold rounded-lg pl-3 py-1.5 border-none focus:ring-sky-500 " +
-                (status === "in_progress"
-                    ? "bg-sky-50 text-sky-600"
-                    : "bg-slate-100 text-slate-700");
+    const ClinicApi = {
+        getCsrf(el = null) {
+            return (
+                el?.querySelector?.('input[name="_token"]')?.value ||
+                el?.dataset?.csrf ||
+                document.querySelector('meta[name="csrf-token"]')?.content ||
+                ''
+            );
+        },
 
-            const schedItem = document.getElementById("sched-item-" + id);
-            if (schedItem) {
-                const box = schedItem.querySelector(".sched-card");
-                const lbl = schedItem.querySelector(".sched-status");
-                if (box)
-                    box.style.cssText =
-                        status === "in_progress"
-                            ? "background-color: #F0F9FF; border: 1px solid #E0F2FE;"
-                            : "background-color: #F8FAFC; border: 1px solid #F1F5F9;";
-                if (lbl) {
-                    lbl.style.color =
-                        status === "in_progress" ? "#0284C7" : "#334155";
-                    lbl.innerText =
-                        status === "in_progress"
-                            ? "Идет прием"
-                            : "Запланирован";
+        escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        },
+
+        async request(url, options = {}, mod = 'API') {
+            const method = (options.method || 'GET').toUpperCase();
+            const lockKey = options.lockKey || `${method}:${url}`;
+
+            if (options.preventDuplicate && _activeRequests.has(lockKey)) {
+                ClinicLog.warn(mod, `Дубль запроса заблокирован: ${lockKey}`);
+                return { ok: false, aborted: true, status: 0, data: null };
+            }
+
+            if (options.preventDuplicate) _activeRequests.add(lockKey);
+
+            const isFormData = options.body instanceof FormData;
+            const fetchOptions = {
+                ...options,
+                method,
+                cache: options.cache || 'no-store'
+            };
+
+            const headers = {
+                'Accept': options.accept || 'application/json',
+                'X-Requested-With': 'XMLHttpRequest',
+                ...(options.headers || {})
+            };
+
+            if (method !== 'GET') {
+                headers['X-CSRF-TOKEN'] = options.csrf || this.getCsrf();
+                if (!isFormData && fetchOptions.body && typeof fetchOptions.body === 'object') {
+                    headers['Content-Type'] = 'application/json';
+                    fetchOptions.body = JSON.stringify(fetchOptions.body);
                 }
             }
-            if (status === "in_progress" && data.current) {
-                updateCurrentVisitCard(data.current);
+
+            fetchOptions.headers = headers;
+            ClinicLog.info(mod, `${method} → ${url}`);
+
+            try {
+                const response = await fetch(url, fetchOptions);
+                const contentType = response.headers.get('content-type') || '';
+                const isJson = contentType.includes('application/json');
+                const data = isJson ? await response.json() : await response.text();
+
+                if (!response.ok) {
+                    this.handleHttpError(response.status, data, url, mod, options.silentErrors);
+                    return { ok: false, status: response.status, data, response };
+                }
+
+                ClinicLog.success(mod, `${method} ${response.status} ← ${url}`);
+                return { ok: true, status: response.status, data, response };
+            } catch (err) {
+                ClinicLog.error(mod, 'Сетевой сбой или ошибка ответа', { url, method, error: err });
+                if (!options.silentErrors) {
+                    ClinicUI.toast('Ошибка соединения с сервером.', 'error');
+                }
+                return { ok: false, status: 0, data: null, error: err };
+            } finally {
+                if (options.preventDuplicate) _activeRequests.delete(lockKey);
+            }
+        },
+
+        handleHttpError(status, data, url, mod, silent = false, method = '') {
+            const msg = (typeof data === 'object' && data?.message) ? data.message : null;
+            ClinicLog.error(mod, `HTTP ${status} на ${url}`, { status, method, url, response: data });
+
+            if (silent) return;
+
+            if (status === 419) {
+                ClinicUI.toast('Сессия истекла. Обновляем страницу...', 'warning');
+                setTimeout(() => window.location.reload(), 1400);
+            } else if (status === 401) {
+                ClinicUI.toast('Требуется авторизация.', 'warning');
+            } else if (status === 403) {
+                ClinicUI.toast(msg || 'Доступ запрещён.', 'error');
+            } else if (status === 422) {
+                ClinicUI.toast(msg || 'Проверьте правильность заполнения полей.', 'error');
+            } else if (status === 404) {
+                ClinicUI.toast('Запись не найдена (404).', 'error');
+            } else if (status >= 500) {
+                ClinicUI.toast('Ошибка сервера (500). Подробности в консоли F12.', 'error');
+            } else {
+                ClinicUI.toast(msg || `Ошибка запроса (${status})`, 'error');
             }
         }
-    }
-}
-function filterDoctorRecords() {
-    const q = (document.getElementById("records-search-input")?.value || "")
-        .toLowerCase()
-        .trim();
-    const period =
-        document.getElementById("records-period-filter")?.value || "all";
+    };
 
-    const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
+    const ClinicUI = {
+        toast(text, type = 'success') {
+            let toast = document.getElementById('clinic-toast');
+            if (!toast) {
+                toast = document.createElement('div');
+                toast.id = 'clinic-toast';
+                toast.style.cssText =
+                    'position:fixed;bottom:24px;right:24px;z-index:100;padding:12px 18px;border-radius:12px;' +
+                    'font-size:12px;font-weight:600;box-shadow:0 12px 28px rgba(15,23,42,0.18);' +
+                    'transition:opacity 0.25s ease, transform 0.25s ease;transform:translateY(8px);opacity:0;display:flex;align-items:center;gap:8px;';
+                document.body.appendChild(toast);
+            }
 
-    const weekAgo = new Date(now);
-    weekAgo.setDate(now.getDate() - 7);
-    const weekStr = weekAgo.toISOString().slice(0, 10);
+            const themes = {
+                success: { bg: '#0F172A', color: '#FFFFFF', icon: '✓' },
+                error: { bg: '#DC2626', color: '#FFFFFF', icon: '✕' },
+                warning: { bg: '#D97706', color: '#FFFFFF', icon: '⚠' },
+                info: { bg: '#0284C7', color: '#FFFFFF', icon: 'ℹ' }
+            };
+            const t = themes[type] || themes.success;
 
-    const monthAgo = new Date(now);
-    monthAgo.setDate(now.getDate() - 30);
-    const monthStr = monthAgo.toISOString().slice(0, 10);
+            toast.style.backgroundColor = t.bg;
+            toast.style.color = t.color;
+            toast.textContent = `${t.icon} ${text}`;
 
-    document.querySelectorAll(".doctor-record-row").forEach((row) => {
-        const patient = row.dataset.patient || "";
-        const date = row.dataset.date || "";
+            requestAnimationFrame(() => {
+                toast.style.opacity = '1';
+                toast.style.transform = 'translateY(0)';
+            });
 
-        const matchPatient = !q || patient.includes(q);
-        let matchPeriod = true;
-
-        if (period === "today") {
-            matchPeriod = date === todayStr;
-        } else if (period === "week") {
-            matchPeriod = date >= weekStr;
-        } else if (period === "month") {
-            matchPeriod = date >= monthStr;
-        }
-
-        row.style.display = matchPatient && matchPeriod ? "" : "none";
-    });
-}
-
-function viewDoctorNotesModal(id, patient, date) {
-    const btn = document.getElementById("rec-btn-" + id);
-    document.getElementById("view-note-meta").innerText =
-        patient + " • Визит от " + date;
-    document.getElementById("view-note-diagnosis").innerText =
-        btn && btn.dataset.diagnosis
-            ? btn.dataset.diagnosis
-            : "Диагноз не указан";
-    document.getElementById("view-note-text").innerText =
-        btn && btn.dataset.notes
-            ? btn.dataset.notes
-            : "Клинические заметки отсутствуют.";
-
-    const modal = document.getElementById("view-notes-modal");
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
-}
-
-function editDoctorNotesModal(id, patient, date, updateUrl) {
-    const btn = document.getElementById("rec-btn-" + id);
-    const form = document.getElementById("edit-record-notes-form");
-    if (!form) return;
-
-    document.getElementById("edit-note-id").value = id;
-    document.getElementById("edit-note-meta").innerText =
-        patient + " • Визит от " + date;
-    document.getElementById("edit-note-diagnosis").value = btn
-        ? btn.dataset.diagnosis
-        : "";
-    document.getElementById("edit-note-text").value = btn
-        ? btn.dataset.notes
-        : "";
-    form.dataset.url = updateUrl;
-
-    const modal = document.getElementById("edit-notes-modal");
-    modal.classList.remove("hidden");
-    modal.classList.add("flex");
-}
-
-async function saveEditedRecordNotes(e, csrf) {
-    e.preventDefault();
-    const form = e.target;
-    const id = document.getElementById("edit-note-id").value;
-    const diagnosis = document.getElementById("edit-note-diagnosis").value;
-    const notes = document.getElementById("edit-note-text").value;
-
-    const res = await fetch(form.dataset.url, {
-        method: "PATCH",
-        headers: {
-            "Content-Type": "application/json",
-            Accept: "application/json",
-            "X-CSRF-TOKEN": csrf,
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+            }, type === 'error' ? 4000 : 2600);
         },
-        body: JSON.stringify({ diagnosis: diagnosis, notes: notes }),
-    });
 
-    if (res.ok) {
-        const btn = document.getElementById("rec-btn-" + id);
-        if (btn) {
-            btn.dataset.diagnosis = diagnosis;
-            btn.dataset.notes = notes;
+        clearFormErrors(form) {
+            if (!form) return;
+            form.querySelectorAll('.field-error-active').forEach(el => el.classList.remove('field-error-active'));
+            form.querySelectorAll('.clinic-dynamic-error').forEach(el => el.remove());
+            form.querySelectorAll('[id$="-error"], [id^="err-"]').forEach(el => {
+                el.textContent = '';
+                el.classList.add('hidden');
+            });
+        },
+
+        showFormErrors(form, errors) {
+            if (!form || !errors) return;
+            this.clearFormErrors(form);
+
+            Object.entries(errors).forEach(([field, messages]) => {
+                const msg = Array.isArray(messages) ? messages[0] : String(messages);
+                const input = form.querySelector(`[name="${field}"]`) || form.querySelector(`#${field}`);
+                const customWrap = input?.nextElementSibling?.matches?.('.med-select-wrap, .med-date-wrap')
+                    ? input.nextElementSibling
+                    : null;
+
+                const visualTarget = customWrap?.querySelector('button') || input;
+                if (visualTarget) visualTarget.classList.add('field-error-active');
+
+                const target = form.querySelector(`#profile-${field}-error`) || form.querySelector(`#err-${field}`);
+                if (target) {
+                    target.textContent = msg;
+                    target.classList.remove('hidden');
+                } else if (customWrap || input) {
+                    const p = document.createElement('p');
+                    p.className = 'clinic-error-msg clinic-dynamic-error';
+                    p.textContent = msg;
+                    (customWrap || input).insertAdjacentElement('afterend', p);
+                }
+            });
+        },
+
+        openModal(modalId) {
+            const modal = typeof modalId === 'string' ? document.getElementById(modalId) : modalId;
+            if (!modal) {
+                ClinicLog.warn('UI', `Модальное окно не найдено: ${modalId}`);
+                return;
+            }
+            modal.classList.add('clinic-modal-backdrop');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        },
+
+        closeModal(modalId) {
+            const modal = typeof modalId === 'string' ? document.getElementById(modalId) : modalId;
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        },
+
+        scrollToSection(hash) {
+            if (!hash || hash.length <= 1) return false;
+            const target = document.querySelector(hash);
+            if (!target) return false;
+
+            const topPos = target.getBoundingClientRect().top + window.scrollY - 88;
+            window.scrollTo({ top: Math.max(0, topPos), behavior: 'smooth' });
+            target.classList.remove('section-highlight');
+            void target.offsetWidth;
+            target.classList.add('section-highlight');
+            return true;
         }
-        const modal = document.getElementById("edit-notes-modal");
-        modal.classList.add("hidden");
-        modal.classList.remove("flex");
-        showToast("Заключение обновлено");
-    }
-}
+    };
 
-window.currentOpSessionId =
-    document.getElementById("operator-chat-feed")?.dataset.session || null;
+    window.showToast = (text, type = 'success') => ClinicUI.toast(text, type);
 
-function opFormatNow() {
-    return new Date().toLocaleTimeString("ru-RU", {
-        hour: "2-digit",
-        minute: "2-digit",
-    });
-}
+    const ClinicSidebar = {
+        STORAGE_KEY: 'medcare_sidebar_collapsed',
 
-function opEscapeHtml(str) {
-    return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;")
-        .replace(/'/g, "&#39;");
-}
+        init() {
+            const sidebar = document.getElementById('app-sidebar');
+            if (!sidebar) return;
 
-function renderOperatorMessages(list, forceScroll = false) {
-    const opFeed = document.getElementById("operator-chat-feed");
-    if (!opFeed || !Array.isArray(list)) return;
+            if (localStorage.getItem(this.STORAGE_KEY) === '1' && window.innerWidth >= 1024) {
+                document.body.classList.add('sidebar-collapsed');
+            }
+            this.syncToggleIcon();
 
-    const prevCount = parseInt(opFeed.dataset.count || "0", 10);
-    let html = "";
+            document.addEventListener('click', (e) => {
+                if (e.target.closest('#sidebar-toggle-btn')) {
+                    this.toggle();
+                    return;
+                }
+                if (e.target.closest('#sidebar-mobile-backdrop')) {
+                    this.closeMobile();
+                }
+            });
 
-    list.forEach((msg) => {
-        const isOp = msg.sender_type === "operator";
-        html += `<div style="margin-bottom: 12px;" class="flex ${isOp ? "justify-end" : "justify-start"}">
-            <div style="max-width: 70%;" class="px-4 py-3 rounded-2xl text-xs ${isOp ? "bg-sky-600 text-white" : "bg-white border border-slate-200 text-slate-800"}">
-                <div class="flex items-center justify-between gap-4 text-[10px] opacity-75 mb-1">
-                    <span class="font-semibold">${opEscapeHtml(msg.sender_name)}</span>
-                    <span>${opEscapeHtml(msg.time)}</span>
-                </div>
-                <p class="leading-relaxed break-words">${opEscapeHtml(msg.message)}</p>
-            </div>
-        </div>`;
-    });
+            window.addEventListener('resize', () => {
+                if (window.innerWidth >= 1024) this.closeMobile();
+            });
+        },
 
-    opFeed.innerHTML = html;
-    opFeed.dataset.count = String(list.length);
+        toggle() {
+            if (window.innerWidth < 1024) {
+                const isOpen = document.body.classList.toggle('sidebar-mobile-open');
+                document.getElementById('sidebar-mobile-backdrop')?.classList.toggle('hidden', !isOpen);
+            } else {
+                const collapsed = document.body.classList.toggle('sidebar-collapsed');
+                localStorage.setItem(this.STORAGE_KEY, collapsed ? '1' : '0');
+                this.syncToggleIcon();
+            }
+        },
 
-    if (forceScroll || list.length !== prevCount) {
-        opFeed.scrollTop = opFeed.scrollHeight;
-    }
-}
+        closeMobile() {
+            document.body.classList.remove('sidebar-mobile-open');
+            document.getElementById('sidebar-mobile-backdrop')?.classList.add('hidden');
+        },
 
-async function pollOperatorMessages(forceScroll = false) {
-    const opFeed = document.getElementById("operator-chat-feed");
-    const activeId = window.currentOpSessionId || opFeed?.dataset.session;
-    if (!activeId || !opFeed || window._opSendingReply) return;
+        syncToggleIcon() {
+            const icon = document.getElementById('sidebar-toggle-icon');
+            if (!icon) return;
+            icon.style.transform = document.body.classList.contains('sidebar-collapsed') ? 'rotate(180deg)' : 'rotate(0deg)';
+        },
 
-    try {
-        const res = await fetch(
-            "/operator/chat/session/" + encodeURIComponent(activeId),
-            {
-                headers: { Accept: "application/json" },
-            },
-        );
-        if (!res.ok) return;
-
-        const data = await res.json();
-        // Не перезатираем ленту, если оператор успел переключиться на другой чат
-        if ((window.currentOpSessionId || opFeed.dataset.session) !== activeId)
-            return;
-        renderOperatorMessages(data, forceScroll);
-    } catch (e) {
-        console.error(e);
-    }
-}
-
-async function switchOperatorChat(sessionId, guestName = "Посетитель") {
-    window.currentOpSessionId = sessionId;
-
-    document.querySelectorAll(".op-chat-item").forEach((el) => {
-        el.style.backgroundColor = "";
-        el.style.borderLeft = "";
-    });
-
-    const activeItem = document.getElementById("chat-item-" + sessionId);
-    if (activeItem) {
-        activeItem.style.backgroundColor = "#F0F9FF";
-        activeItem.style.borderLeft = "3px solid #0284C7";
-    }
-
-    const titleEl = document.getElementById("op-active-guest-name");
-    if (titleEl) titleEl.innerText = guestName;
-
-    const idEl = document.getElementById("op-active-guest-id");
-    if (idEl) idEl.innerText = "#" + String(sessionId).substring(0, 6);
-
-    const opFeed = document.getElementById("operator-chat-feed");
-    if (opFeed) {
-        opFeed.dataset.session = sessionId;
-        opFeed.dataset.count = "0";
-    }
-
-    await pollOperatorMessages(true);
-}
-
-async function sendOperatorReply(e) {
-    e.preventDefault();
-    const form = document.getElementById("op-reply-form");
-    const input = document.getElementById("op-reply-input");
-    const opFeed = document.getElementById("operator-chat-feed");
-    if (!form || !input || !opFeed || form.dataset.sending === "1") return;
-
-    const text = input.value.trim();
-    const activeId = window.currentOpSessionId || opFeed.dataset.session;
-    if (!text || !activeId) return;
-
-    const timeNow = opFormatNow();
-    const tempNode = document.createElement("div");
-    tempNode.style.marginBottom = "12px";
-    tempNode.className = "flex justify-end";
-    tempNode.innerHTML = `<div style="max-width: 70%;" class="px-4 py-3 rounded-2xl text-xs bg-sky-600 text-white">
-        <div class="flex items-center justify-between gap-4 text-[10px] opacity-75 mb-1">
-            <span class="font-semibold">Оператор Регистратуры</span>
-            <span>${timeNow}</span>
-        </div>
-        <p class="leading-relaxed break-words">${opEscapeHtml(text)}</p>
-    </div>`;
-
-    // Сразу показываем сообщение в ленте и обновляем превью слева
-    opFeed.appendChild(tempNode);
-    opFeed.dataset.count = String(
-        parseInt(opFeed.dataset.count || "0", 10) + 1,
-    );
-    opFeed.scrollTop = opFeed.scrollHeight;
-
-    const chatItem = document.getElementById("chat-item-" + activeId);
-    if (chatItem) {
-        const preview = chatItem.querySelector("p");
-        const timeSpan = chatItem.querySelector("span.shrink-0");
-        if (preview) preview.textContent = text;
-        if (timeSpan) timeSpan.textContent = timeNow;
-    }
-
-    input.value = "";
-    input.focus();
-    form.dataset.sending = "1";
-    window._opSendingReply = true;
-
-    try {
-        const res = await fetch(form.dataset.replyUrl, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                Accept: "application/json",
-                "X-CSRF-TOKEN": form.dataset.csrf,
-            },
-            body: JSON.stringify({ session_id: activeId, message: text }),
-        });
-        if (!res.ok) throw new Error("HTTP " + res.status);
-    } catch (err) {
-        console.error(err);
-        tempNode.remove();
-        opFeed.dataset.count = String(
-            Math.max(0, parseInt(opFeed.dataset.count || "1", 10) - 1),
-        );
-        input.value = text;
-    } finally {
-        form.dataset.sending = "0";
-        window._opSendingReply = false;
-    }
-}
-
-async function ajaxDeleteChat(btn, url, csrf, sessionId) {
-    const item = document.getElementById("chat-item-" + sessionId);
-    const nextItem = item?.nextElementSibling?.classList.contains(
-        "op-chat-item",
-    )
-        ? item.nextElementSibling
-        : item?.previousElementSibling?.classList.contains("op-chat-item")
-          ? item.previousElementSibling
-          : null;
-
-    btn.disabled = true;
-
-    try {
-        const res = await fetch(url, {
-            method: "DELETE",
-            headers: {
-                Accept: "application/json",
-                "X-CSRF-TOKEN": csrf,
-                "X-Requested-With": "XMLHttpRequest",
-            },
-        });
-
-        if (!res.ok) {
-            btn.disabled = false;
-            return;
+        setActiveLink(targetUrl) {
+            const urlObj = new URL(targetUrl, window.location.origin);
+            document.querySelectorAll('#sidebar-nav .nav-link').forEach((link) => {
+                const linkUrl = new URL(link.getAttribute('href') || '', window.location.origin);
+                const isMatch = linkUrl.pathname === urlObj.pathname && (linkUrl.hash || '') === (urlObj.hash || '');
+                link.classList.toggle('bg-sky-50', isMatch);
+                link.classList.toggle('text-sky-700', isMatch);
+                link.classList.toggle('text-slate-600', !isMatch);
+                link.classList.toggle('hover:bg-slate-50', !isMatch);
+            });
         }
+    };
 
-        const activeIdSpan = document.getElementById("op-active-guest-id");
-        const feed = document.getElementById("operator-chat-feed");
-        const shortId = "#" + String(sessionId).substring(0, 6);
+    const ClinicRouter = {
+        init() {
+            if (window.location.hash) {
+                setTimeout(() => ClinicUI.scrollToSection(window.location.hash), 120);
+            }
 
-        const isDeletedActive =
-            window.currentOpSessionId === sessionId ||
-            (activeIdSpan && activeIdSpan.textContent.trim() === shortId) ||
-            (feed && feed.dataset.session === sessionId);
+            document.addEventListener('click', async (e) => {
+                const link = e.target.closest('a');
+                if (!link) return;
 
-        if (item) item.remove();
+                if (
+                    link.target === '_blank' ||
+                    link.hasAttribute('download') ||
+                    link.classList.contains('doctor-open-visit') ||
+                    link.classList.contains('op-page-link') ||
+                    e.metaKey || e.ctrlKey || e.shiftKey
+                ) {
+                    return;
+                }
 
-        const remainingItems = document.querySelectorAll(".op-chat-item");
-        const counterTitle = document.querySelector("h3");
-        if (counterTitle && counterTitle.textContent.includes("Диалоги")) {
-            counterTitle.textContent = `Диалоги (${remainingItems.length})`;
-        }
+                const rawHref = link.getAttribute('href') || '';
+                if (!rawHref || rawHref.startsWith('mailto:') || rawHref.startsWith('tel:')) return;
+                if (rawHref === '#') {
+                    e.preventDefault();
+                    return;
+                }
 
-        if (isDeletedActive) {
-            const targetItem = nextItem || remainingItems[0] || null;
-            if (!targetItem) {
-                window.currentOpSessionId = null;
-                location.reload();
+                const targetUrl = new URL(rawHref, window.location.origin);
+                if (targetUrl.origin !== window.location.origin) return;
+
+                if (targetUrl.pathname === window.location.pathname) {
+                    e.preventDefault();
+                    ClinicSidebar.closeMobile();
+
+                    if (targetUrl.hash && targetUrl.hash.length > 1) {
+                        ClinicUI.scrollToSection(targetUrl.hash);
+                        window.history.pushState({ pjax: true }, '', targetUrl.href);
+                    } else {
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                        window.history.pushState({ pjax: true }, '', targetUrl.pathname);
+                    }
+
+                    if (link.closest('#sidebar-nav')) {
+                        ClinicSidebar.setActiveLink(targetUrl.href);
+                    }
+                    return;
+                }
+
+                if (document.getElementById('app-main') && link.closest('#sidebar-nav')) {
+                    e.preventDefault();
+                    ClinicSidebar.closeMobile();
+                    await this.navigate(targetUrl.href, true);
+                }
+            });
+
+            window.addEventListener('popstate', async () => {
+                if (document.getElementById('app-main')) {
+                    await this.navigate(window.location.href, false);
+                }
+            });
+        },
+
+        async navigate(url, pushHistory = true) {
+            const mainEl = document.getElementById('app-main');
+            const titleEl = document.getElementById('app-header-title');
+            if (!mainEl) {
+                window.location.href = url;
                 return;
             }
 
-            const nextSessionId = targetItem.id.replace("chat-item-", "");
-            const nextGuestName =
-                targetItem.querySelector(".font-bold")?.textContent.trim() ||
-                "Посетитель";
-            await switchOperatorChat(nextSessionId, nextGuestName);
-        }
+            mainEl.style.opacity = '0.45';
+            mainEl.style.transition = 'opacity 0.15s ease';
 
-        if (typeof showToast === "function") {
-            showToast("Диалог удален");
-        }
-    } catch (e) {
-        console.error(e);
-        btn.disabled = false;
-    }
-}
+            const res = await ClinicApi.request(url, {
+                accept: 'text/html',
+                preventDuplicate: true,
+                lockKey: `PJAX:${url}`
+            }, 'ROUTER');
 
-if (document.getElementById("operator-chat-feed") && !window._opPollStarted) {
-    window._opPollStarted = true;
-    setInterval(() => pollOperatorMessages(false), 2000);
-}
+            if (!res.ok || typeof res.data !== 'string') {
+                mainEl.style.opacity = '1';
+                window.location.href = url;
+                return;
+            }
+
+            const doc = new DOMParser().parseFromString(res.data, 'text/html');
+            const nextMain = doc.getElementById('app-main');
+            if (!nextMain) {
+                window.location.href = url;
+                return;
+            }
+
+            mainEl.innerHTML = nextMain.innerHTML;
+            mainEl.style.opacity = '1';
+            mainEl.classList.remove('page-animate-in');
+            void mainEl.offsetWidth;
+            mainEl.classList.add('page-animate-in');
+
+            const nextTitle = doc.getElementById('app-header-title');
+            if (titleEl && nextTitle) titleEl.textContent = nextTitle.textContent;
+            document.title = doc.title || document.title;
+
+            const pageScripts = doc.querySelectorAll('script[data-page-script]');
+            for (const s of pageScripts) {
+                const src = s.getAttribute('src');
+                if (src && !document.querySelector(`script[src="${src}"]`)) {
+                    await new Promise((resolve) => {
+                        const scriptTag = document.createElement('script');
+                        scriptTag.src = src;
+                        scriptTag.setAttribute('data-page-script', '1');
+                        scriptTag.onload = resolve;
+                        scriptTag.onerror = resolve;
+                        document.body.appendChild(scriptTag);
+                    });
+                }
+            }
+
+            document.dispatchEvent(new CustomEvent('clinic:page-loaded', { detail: { url } }));
+            if (pushHistory) window.history.pushState({ pjax: true }, '', url);
+            ClinicSidebar.setActiveLink(url);
+
+            const parsed = new URL(url, window.location.origin);
+            if (parsed.hash && parsed.hash.length > 1) {
+                setTimeout(() => ClinicUI.scrollToSection(parsed.hash), 80);
+            } else {
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            }
+        }
+    };
+
+    const SupportChat = {
+        pollTimer: null,
+
+        init() {
+            if (!document.getElementById('support-modal')) return;
+            if (!this.pollTimer) {
+                this.pollTimer = setInterval(() => {
+                    const m = document.getElementById('support-modal');
+                    if (m && !m.classList.contains('hidden')) this.loadMessages();
+                }, 3000);
+            }
+        },
+
+        toggle() {
+            const modal = document.getElementById('support-modal');
+            if (!modal) return;
+            modal.classList.add('clinic-modal-backdrop');
+            modal.classList.toggle('hidden');
+            modal.classList.toggle('flex');
+            if (!modal.classList.contains('hidden')) {
+                this.loadMessages();
+                document.getElementById('chat-input')?.focus();
+            }
+        },
+
+        async loadMessages() {
+            const modal = document.getElementById('support-modal');
+            const box = document.getElementById('chat-messages');
+            if (!modal || !box) return;
+
+            const res = await ClinicApi.request(modal.dataset.fetchUrl, { silentErrors: true }, 'SUPPORT-CHAT');
+            if (!res.ok || !Array.isArray(res.data)) return;
+
+            box.innerHTML = '';
+
+            const greet = document.createElement('div');
+            greet.style.cssText = 'margin-bottom: 12px; padding: 12px 16px;';
+            greet.className = 'bg-white rounded-2xl border border-slate-200 text-slate-700 max-w-[85%] leading-relaxed';
+            greet.textContent = modal.dataset.greeting || 'Здравствуйте!';
+            box.appendChild(greet);
+
+            res.data.forEach((msg) => {
+                const isGuest = msg.sender_type === 'guest';
+                const row = document.createElement('div');
+                row.style.marginBottom = '12px';
+                row.className = `flex ${isGuest ? 'justify-end' : 'justify-start'}`;
+
+                const bubble = document.createElement('div');
+                bubble.style.padding = '12px 16px';
+                bubble.className = `rounded-2xl max-w-[85%] leading-relaxed ${isGuest ? 'bg-sky-600 text-white' : 'bg-white border border-slate-200 text-slate-800'
+                    }`;
+
+                const author = document.createElement('p');
+                author.className = 'text-[11px] opacity-80 mb-1 font-medium';
+                author.textContent = msg.sender_name || '';
+
+                const body = document.createElement('p');
+                body.className = 'break-words';
+                body.textContent = msg.message || '';
+
+                bubble.appendChild(author);
+                bubble.appendChild(body);
+                row.appendChild(bubble);
+                box.appendChild(row);
+            });
+
+            box.scrollTop = box.scrollHeight;
+        },
+
+        async sendMessage(e) {
+            e.preventDefault();
+            const modal = document.getElementById('support-modal');
+            const input = document.getElementById('chat-input');
+            if (!modal || !input) return;
+
+            const message = input.value.trim();
+            if (!message) return;
+
+            input.value = '';
+            const res = await ClinicApi.request(modal.dataset.sendUrl, {
+                method: 'POST',
+                csrf: modal.dataset.csrf,
+                preventDuplicate: true,
+                lockKey: 'SUPPORT_SEND',
+                body: { sender_name: modal.dataset.sender, message }
+            }, 'SUPPORT-CHAT');
+
+            if (res.ok) {
+                await this.loadMessages();
+            } else {
+                input.value = message;
+            }
+        }
+    };
+
+    window.toggleChat = () => SupportChat.toggle();
+    window.sendSupportMessage = (e) => SupportChat.sendMessage(e);
+
+    window.addEventListener('error', (event) => {
+        ClinicLog.error('WINDOW-RUNTIME', event.message, {
+            file: event.filename,
+            line: event.lineno,
+            col: event.colno
+        });
+    });
+    document.addEventListener('focusin', (e) => {
+        const el = e.target;
+        if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.placeholder) {
+            if (!el.dataset.origPlaceholder) {
+                el.dataset.origPlaceholder = el.placeholder;
+            }
+            el.placeholder = '';
+        }
+    });
+
+    document.addEventListener('focusout', (e) => {
+        const el = e.target;
+        if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.dataset.origPlaceholder) {
+            if (el.value === '') {
+                el.placeholder = el.dataset.origPlaceholder;
+            }
+        }
+    });
+    window.ClinicCore = {
+        Log: ClinicLog,
+        Api: ClinicApi,
+        UI: ClinicUI,
+        Sidebar: ClinicSidebar,
+        Router: ClinicRouter
+    };
+
+    document.addEventListener('DOMContentLoaded', () => {
+        ClinicSidebar.init();
+        ClinicRouter.init();
+        SupportChat.init();
+        ClinicLog.success('CORE', 'Ядро МедКеа успешно запущено');
+    });
+})();
+

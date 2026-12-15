@@ -24,8 +24,69 @@
     }
 }
 
+@keyframes pageFadeIn {
+    from {
+        opacity: 0;
+    }
+
+    to {
+        opacity: 1;
+    }
+}
+
+
+@keyframes modalPopIn {
+    from {
+        opacity: 0;
+        transform: scale(0.95) translateY(8px);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1) translateY(0);
+    }
+}
+
+@keyframes shakeField {
+
+    0%,
+    100% {
+        transform: translateX(0);
+    }
+
+    25% {
+        transform: translateX(-4px);
+    }
+
+    75% {
+        transform: translateX(4px);
+    }
+}
+
 .section-highlight {
     animation: targetFlash 1.2s ease-out;
+}
+
+.page-animate-in {
+    animation: pageFadeIn 0.25s ease-out;
+}
+
+.clinic-modal-backdrop.flex>div {
+    animation: modalPopIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.field-error-active {
+    border-color: #EF4444 !important;
+    background-color: #FEF2F2 !important;
+    animation: shakeField 0.28s ease-in-out;
+}
+
+.clinic-error-msg {
+    color: #DC2626;
+    font-size: 11px;
+    font-weight: 500;
+    margin-top: 4px;
+    animation: pageFadeIn 0.2s ease;
 }
 
 .chat-fab-btn {
@@ -41,45 +102,21 @@
     transform: scale(0.97);
 }
 
-.del-chat-btn {
-    position: relative;
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    color: #64748B;
-    transition: background-color 0.25s ease, color 0.25s ease;
-}
-
-.del-chat-btn:hover {
-    background-color: #FEE2E2;
-    color: #DC2626;
-}
-
-.del-chat-btn .icon-cross,
-.del-chat-btn .icon-trash {
-    position: absolute;
-    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease;
-}
-
-.del-chat-btn .icon-cross {
-    opacity: 1;
-    transform: rotate(0deg) scale(1);
-}
-
-.del-chat-btn .icon-trash {
-    opacity: 0;
-    transform: rotate(-180deg) scale(0.5);
-}
-
-.del-chat-btn:hover .icon-cross {
-    opacity: 0;
-    transform: rotate(180deg) scale(0.5);
-}
-
-.del-chat-btn:hover .icon-trash {
-    opacity: 1;
-    transform: rotate(0deg) scale(1);
+#operator-modal,
+#support-modal,
+#record-modal,
+#doctor-add-modal,
+#edit-doctor-modal,
+#add-doctor-modal,
+#edit-service-modal,
+#add-service-modal,
+#edit-user-modal,
+#view-notes-modal,
+#edit-notes-modal {
+    z-index: 60 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: 0 !important;
+    margin: 0 !important;
 }

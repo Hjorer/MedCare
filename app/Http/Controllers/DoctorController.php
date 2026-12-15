@@ -49,6 +49,20 @@ class DoctorController extends Controller
             'appointment_time' => 'required',
         ]);
 
+        $isBusy = Appointment::where('doctor_id', $doctor->id)
+            ->whereDate('appointment_date', $validated['appointment_date'])
+            ->where('appointment_time', $validated['appointment_time'])
+            ->whereIn('status', ['pending', 'scheduled', 'in_progress'])
+            ->exists();
+
+        if ($isBusy) {
+            $msg = 'У вас уже есть запись на это время.';
+            if ($request->wantsJson()) {
+                return response()->json(['message' => $msg, 'errors' => ['appointment_time' => [$msg]]], 422);
+            }
+            return back()->withErrors(['appointment_time' => $msg]);
+        }
+
         Appointment::create([
             'patient_id' => $validated['patient_id'],
             'doctor_id' => $doctor->id,
@@ -58,8 +72,13 @@ class DoctorController extends Controller
             'status' => 'scheduled',
         ]);
 
+        if ($request->wantsJson()) {
+            return response()->json(['ok' => true, 'message' => 'Повторная запись добавлена.']);
+        }
+
         return redirect()->route('doctor.dashboard')->with('status', 'Повторная запись добавлена в ваше расписание.');
     }
+
 
     public function updateVisit(Request $request, Appointment $appointment)
     {

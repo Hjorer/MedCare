@@ -1,16 +1,25 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" class="scroll-smooth">
 
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>МедКеа Клиника</title>
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>МедКеа Поликлиника</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <link rel="stylesheet" href="{{ asset('css/clinic.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/custom-select.css') }}">
+    <link rel="stylesheet" href="{{ asset('css/carousel.css') }}">
 </head>
 
-<body x-data="{ bookingModal: false }" @keydown.escape.window="bookingModal = false"
-    class="bg-slate-50 text-slate-900 font-sans antialiased">
+<body class="bg-slate-50 text-slate-900 font-sans antialiased">
+    @php
+        $isPatient = auth()->check() && auth()->user()->role === 'patient';
+        $bookHref = $isPatient
+            ? route('patient.dashboard') . '#book'
+            : (auth()->check() ? route('dashboard') : route('login'));
+    @endphp
+
     <header class="bg-white border-b border-slate-200 sticky top-0 z-50">
         <div class="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
             <a href="/" class="flex items-center space-x-3">
@@ -20,13 +29,13 @@
                 </div>
                 <div>
                     <span class="font-bold text-lg text-slate-900 block leading-none">МедКеа</span>
-                    <span class="text-[10px] tracking-widest text-slate-400 uppercase">Клиника</span>
+                    <span class="text-[10px] tracking-widest text-slate-400 uppercase">Поликлиника</span>
                 </div>
             </a>
 
             <nav class="hidden md:flex items-center space-x-8 text-sm font-medium text-slate-600">
-                <a href="#medical" class="hover:text-sky-600">Специалисты</a>
-                <a href="#medical-specialty" class="hover:text-sky-600">Направления</a>
+                <a href="{{ route('doctors.index') }}" class="hover:text-sky-600">Специалисты</a>
+                <a href="{{ route('specialties.index') }}" class="hover:text-sky-600">Направления</a>
                 <a href="#doctors" class="hover:text-sky-600">Наши врачи</a>
                 <a href="#contacts" class="hover:text-sky-600">Контакты</a>
             </nav>
@@ -44,6 +53,7 @@
             </div>
         </div>
     </header>
+
     @if (session('status'))
         <div class="bg-emerald-600 text-white text-center py-3 px-4 text-sm font-medium">
             {{ session('status') }}
@@ -64,12 +74,23 @@
                         время без очередей.
                     </p>
                     <div class="pt-2">
-                        <button @click="bookingModal = true" type="button"
-                            class="inline-flex items-center justify-center px-6 py-3 bg-sky-600 text-white font-medium text-sm rounded-lg hover:bg-sky-700 shadow-sm w-auto h-auto">
-                            Записаться на прием →
-                        </button>
+                        @if($isPatient)
+                            <a href="{{ route('patient.dashboard') }}#book"
+                                class="inline-flex items-center justify-center px-6 py-3 bg-sky-600 text-white font-medium text-sm rounded-lg hover:bg-sky-700 shadow-sm w-auto h-auto">
+                                Записаться на прием →
+                            </a>
+                        @elseif(auth()->check())
+                            <button type="button" onclick="showToast('Записаться на приём могут только пациенты', 'error')"
+                                class="inline-flex items-center justify-center px-6 py-3 bg-sky-600 text-white font-medium text-sm rounded-lg hover:bg-sky-700 shadow-sm w-auto h-auto cursor-pointer">
+                                Записаться на прием →
+                            </button>
+                        @else
+                            <a href="{{ route('login') }}"
+                                class="inline-flex items-center justify-center px-6 py-3 bg-sky-600 text-white font-medium text-sm rounded-lg hover:bg-sky-700 shadow-sm w-auto h-auto">
+                                Записаться на прием →
+                            </a>
+                        @endif
                     </div>
-
                     <div class="flex items-center space-x-6 pt-2 text-xs text-slate-500 font-medium">
                         <span class="flex items-center"><span class="text-emerald-500 mr-1.5">✓</span> Опытные
                             специалисты</span>
@@ -93,193 +114,161 @@
                 </div>
             </div>
 
-            <form action="#doctors" method="GET"
+            <form action="{{ route('doctors.index') }}" method="GET"
                 class="mt-14 bg-white p-3 rounded-xl shadow-sm border border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-3">
                 <div class="md:col-span-5 flex items-center px-3 border-b md:border-b-0 md:border-r border-slate-100">
-                    <input type="text" name="search" autocomplete="off"
+                    <input type="text" name="q" autocomplete="off"
                         placeholder="Поиск врача, специальности или услуги..." onfocus="this.placeholder=''"
                         onblur="if(this.value==='') this.placeholder='Поиск врача, специальности или услуги...'"
                         class="w-full text-sm border-none focus:ring-0 text-slate-700 placeholder-slate-400">
                 </div>
                 <div class="md:col-span-3 flex items-center px-2 border-b md:border-b-0 md:border-r border-slate-100">
-                    <select name="specialty"
-                        class="w-full text-sm border-none focus:ring-0 text-slate-700 bg-transparent">
-                        <option value="">Все специальности</option>
-                        <option value="cardiology">Кардиология</option>
-                        <option value="dentistry">Стоматология</option>
-                        <option value="therapy">Терапия</option>
-                        <option value="pediatrics">Педиатрия</option>
+                    <select name="spec" class="w-full text-sm border-none focus:ring-0 text-slate-700 bg-transparent">
+                        <option value="all">Все специальности</option>
+                        @foreach(\App\Models\Specialty::all() as $spec)
+                            <option value="{{ $spec->id }}">{{ $spec->name }}</option>
+                        @endforeach
                     </select>
                 </div>
                 <div class="md:col-span-2 flex items-center px-2">
-                    <select name="availability"
-                        class="w-full text-sm border-none focus:ring-0 text-slate-700 bg-transparent">
+                    <select name="period" class="w-full text-sm border-none focus:ring-0 text-slate-700 bg-transparent">
                         <option value="week">На этой неделе</option>
                         <option value="today">Сегодня</option>
                     </select>
                 </div>
                 <div class="md:col-span-2">
                     <button type="submit"
-                        class="w-full h-full py-2.5 px-4 bg-sky-600 text-white text-sm font-medium rounded-lg hover:bg-sky-700">
+                        class="w-full h-full py-2.5 px-4 bg-sky-600 text-white text-sm font-medium rounded-lg hover:bg-sky-700 cursor-pointer">
                         Найти врача
                     </button>
                 </div>
             </form>
         </div>
     </section>
-    <section id="pecialties" class="py-12 max-w-7xl mx-auto px-6">
+
+    <section id="specialties" class="py-12 max-w-7xl mx-auto px-6">
+        @php
+            $allSpecialties = \App\Models\Specialty::all();
+            $specIcons = [
+                1 => 'cardiology.svg',
+                2 => 'therapy.svg',
+                3 => 'dentistry.svg',
+                4 => 'pediatrics.svg',
+            ];
+        @endphp
         <div id="medical-specialty">
             <div class="flex items-end justify-between mb-6">
                 <div>
                     <h2 class="text-2xl font-bold text-slate-900">Забота на каждом этапе жизни</h2>
                     <p class="text-sm text-slate-500 mt-1">Выберите нужное медицинское направление</p>
                 </div>
-                <a href="#doctors" class="text-sm font-medium text-sky-600 hover:text-sky-700">Все направления →</a>
+                <div class="flex items-center gap-3">
+                    @if($allSpecialties->count() > 4)
+                        <div class="flex items-center gap-1.5">
+                            <button type="button" onclick="scrollClinicCarousel('home-specialties-carousel', -1)"
+                                title="Назад"
+                                class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-300 text-slate-600 hover:text-sky-600 flex items-center justify-center transition cursor-pointer">
+                                ‹
+                            </button>
+                            <button type="button" onclick="scrollClinicCarousel('home-specialties-carousel', 1)"
+                                title="Вперёд"
+                                class="w-8 h-8 rounded-lg border border-slate-200 bg-white hover:bg-sky-50 hover:border-sky-300 text-slate-600 hover:text-sky-600 flex items-center justify-center transition cursor-pointer">
+                                ›
+                            </button>
+                        </div>
+                    @endif
+                </div>
             </div>
         </div>
 
         <div id="medical">
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-                <a href="#doctors"
-                    class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
-                    <div class="flex justify-between items-start mb-4">
-                        <div class="w-10 h-10 rounded-lg bg-sky-50 flex items-center justify-center">
-                            <img src="{{ asset('icons/cardiology.svg') }}" alt="Кардиология" class="w-5 h-5">
+            <div id="home-specialties-carousel" data-carousel-mode="paged" data-per-page="4"
+                class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+                @foreach($allSpecialties as $spec)
+                    @php $iconFile = $specIcons[$spec->id] ?? 'Clinic mark.svg'; @endphp
+                    <a href="{{ route('specialties.index') }}#spec-{{ $spec->id }}" data-paged-item
+                        class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
+                        <div class="flex justify-between items-start mb-4">
+                            <div class="w-10 h-10 rounded-lg bg-sky-50 flex items-center justify-center">
+                                <img src="{{ asset('icons/' . $iconFile) }}" alt="{{ $spec->name }}" class="w-5 h-5">
+                            </div>
+                            <img src="{{ asset('icons/arrow-up-right.svg') }}" alt=""
+                                class="w-4 h-4 opacity-40 group-hover:opacity-100">
                         </div>
-                        <img src="{{ asset('icons/arrow-up-right.svg') }}" alt=""
-                            class="w-4 h-4 opacity-40 group-hover:opacity-100">
-                    </div>
-                    <h3 class="font-semibold text-slate-900 group-hover:text-sky-600">Кардиология</h3>
-                    <p class="text-xs text-slate-500 mt-1">Диагностика и лечение сердечно-сосудистой системы</p>
-                </a>
-
-                <a href="#doctors"
-                    class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
-                    <div class="flex justify-between items-start mb-4">
-                        <div class="w-10 h-10 rounded-lg bg-sky-50 flex items-center justify-center">
-                            <img src="{{ asset('icons/dentistry.svg') }}" alt="Стоматология" class="w-5 h-5">
-                        </div>
-                        <img src="{{ asset('icons/arrow-up-right.svg') }}" alt=""
-                            class="w-4 h-4 opacity-40 group-hover:opacity-100">
-                    </div>
-                    <h3 class="font-semibold text-slate-900 group-hover:text-sky-600">Стоматология</h3>
-                    <p class="text-xs text-slate-500 mt-1">Здоровая и красивая улыбка без боли</p>
-                </a>
-
-                <a href="#doctors"
-                    class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
-                    <div class="flex justify-between items-start mb-4">
-                        <div class="w-10 h-10 rounded-lg bg-sky-50 flex items-center justify-center">
-                            <img src="{{ asset('icons/therapy.svg') }}" alt="Терапия" class="w-5 h-5">
-                        </div>
-                        <img src="{{ asset('icons/arrow-up-right.svg') }}" alt=""
-                            class="w-4 h-4 opacity-40 group-hover:opacity-100">
-                    </div>
-                    <h3 class="font-semibold text-slate-900 group-hover:text-sky-600">Терапия</h3>
-                    <p class="text-xs text-slate-500 mt-1">Первичный осмотр и комплексная забота</p>
-                </a>
-
-                <a href="#doctors"
-                    class="bg-white p-5 rounded-xl border border-slate-200 hover:border-sky-300 transition group">
-                    <div class="flex justify-between items-start mb-4">
-                        <div class="w-10 h-10 rounded-lg bg-sky-50 flex items-center justify-center">
-                            <img src="{{ asset('icons/pediatrics.svg') }}" alt="Педиатрия" class="w-5 h-5">
-                        </div>
-                        <img src="{{ asset('icons/arrow-up-right.svg') }}" alt=""
-                            class="w-4 h-4 opacity-40 group-hover:opacity-100">
-                    </div>
-                    <h3 class="font-semibold text-slate-900 group-hover:text-sky-600">Педиатрия</h3>
-                    <p class="text-xs text-slate-500 mt-1">Бережное лечение самых маленьких пациентов</p>
-                </a>
+                        <h3 class="font-semibold text-slate-900 group-hover:text-sky-600">{{ $spec->name }}</h3>
+                        <p class="text-xs text-slate-500 mt-1">
+                            {{ $spec->description ?? 'Диагностика и лечение по направлению ' . mb_strtolower($spec->name) }}
+                        </p>
+                    </a>
+                @endforeach
             </div>
+            <div id="home-specialties-carousel-dots" class="med-carousel-dots"></div>
         </div>
     </section>
 
     <section id="doctors" class="py-12 max-w-7xl mx-auto px-6">
-        <div class="flex items-end justify-between mb-6">
+        <div class="flex items-end justify-between mb-4">
             <div>
                 <h2 class="text-2xl font-bold text-slate-900">Специалисты, которым доверяют</h2>
                 <p class="text-sm text-slate-500 mt-1">Познакомьтесь с ведущими врачами нашей клиники</p>
             </div>
-            <a href="{{ route('login') }}" class="text-sm font-medium text-sky-600 hover:text-sky-700">Все врачи →</a>
         </div>
 
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                <div
-                    class="h-52 bg-slate-100 flex flex-col items-center justify-center text-slate-400 border-b border-slate-100">
-                    <svg class="w-12 h-12 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
-                            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
-                </div>
-                <div class="p-5">
-                    <h3 class="font-bold text-slate-900 text-base">Врач Специалист №1</h3>
-                    <p class="text-xs font-medium text-sky-600 mt-0.5">Кардиолог</p>
+        <div id="home-doctors-carousel" data-carousel-mode="focus" class="med-focus-carousel">
+            @foreach($doctors as $doc)
+                @php
+                    $docBookHref = $isPatient
+                        ? route('patient.dashboard', ['doctor_id' => $doc->id]) . '#book'
+                        : (auth()->check() ? route('dashboard') : route('login'));
+                @endphp
+                <div class="med-focus-card bg-white rounded-xl border border-slate-200 overflow-hidden cursor-pointer">
                     <div
-                        class="flex items-center justify-between text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100">
-                        <span>Стаж 12 лет</span>
-                        <span><span class="text-amber-400">★</span> 4.9 (128 отзывов)</span>
+                        class="h-52 bg-slate-100 flex flex-col items-center justify-center text-slate-400 border-b border-slate-100 overflow-hidden">
+                        @if($doc->user->avatar_url)
+                            <img src="{{ $doc->user->avatar_url }}" alt="{{ $doc->user->name }}"
+                                class="w-full h-full object-cover">
+                        @else
+                            <svg class="w-12 h-12 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                                    d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                            </svg>
+                        @endif
                     </div>
-                    <div class="mt-4 flex items-center justify-between gap-3">
-                        <a href="{{ route('login') }}"
-                            class="flex-1 text-center py-2 px-3 bg-sky-600 text-white text-xs font-medium rounded-lg hover:bg-sky-700">Записаться</a>
-                        <a href="{{ route('login') }}"
-                            class="text-xs font-medium text-sky-600 hover:underline">Подробнее →</a>
-                    </div>
-                </div>
-            </div>
-
-            <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                <div
-                    class="h-52 bg-slate-100 flex flex-col items-center justify-center text-slate-400 border-b border-slate-100">
-                    <svg class="w-12 h-12 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
-                            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
-                </div>
-                <div class="p-5">
-                    <h3 class="font-bold text-slate-900 text-base">Врач Специалист №2</h3>
-                    <p class="text-xs font-medium text-sky-600 mt-0.5">Врач-терапевт</p>
-                    <div
-                        class="flex items-center justify-between text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100">
-                        <span>Стаж 15 лет</span>
-                        <span><span class="text-amber-400">★</span> 4.9 (142 отзыва)</span>
-                    </div>
-                    <div class="mt-4 flex items-center justify-between gap-3">
-                        <a href="{{ route('login') }}"
-                            class="flex-1 text-center py-2 px-3 bg-sky-600 text-white text-xs font-medium rounded-lg hover:bg-sky-700">Записаться</a>
-                        <a href="{{ route('login') }}"
-                            class="text-xs font-medium text-sky-600 hover:underline">Подробнее →</a>
-                    </div>
-                </div>
-            </div>
-
-            <div class="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                <div
-                    class="h-52 bg-slate-100 flex flex-col items-center justify-center text-slate-400 border-b border-slate-100">
-                    <svg class="w-12 h-12 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
-                            d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
-                </div>
-                <div class="p-5">
-                    <h3 class="font-bold text-slate-900 text-base">Врач Специалист №3</h3>
-                    <p class="text-xs font-medium text-sky-600 mt-0.5">Педиатр</p>
-                    <div
-                        class="flex items-center justify-between text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100">
-                        <span>Стаж 9 лет</span>
-                        <span><span class="text-amber-400">★</span> 4.8 (115 отзывов)</span>
-                    </div>
-                    <div class="mt-4 flex items-center justify-between gap-3">
-                        <a href="{{ route('login') }}"
-                            class="flex-1 text-center py-2 px-3 bg-sky-600 text-white text-xs font-medium rounded-lg hover:bg-sky-700">Записаться</a>
-                        <a href="{{ route('login') }}"
-                            class="text-xs font-medium text-sky-600 hover:underline">Подробнее →</a>
+                    <div class="p-5">
+                        <h3 class="font-bold text-slate-900 text-base">{{ $doc->user->name }}</h3>
+                        <p class="text-xs font-medium text-sky-600 mt-0.5">{{ $doc->specialty->name }}</p>
+                        <div
+                            class="flex items-center justify-between text-xs text-slate-500 mt-3 pt-3 border-t border-slate-100">
+                            <span>Стаж {{ $doc->experience_years ?? 12 }} лет</span>
+                            <span><span class="text-amber-400">★</span> 4.9 (128 отзывов)</span>
+                        </div>
+                        <div class="mt-4 flex items-center justify-between gap-3">
+                            @if($isPatient)
+                                <a href="{{ route('patient.dashboard', ['doctor_id' => $doc->id]) . '#book' }}"
+                                    class="flex-1 text-center py-2 px-3 bg-sky-600 text-white text-xs font-medium rounded-lg hover:bg-sky-700 transition">
+                                    Записаться
+                                </a>
+                            @elseif(auth()->check())
+                                <button type="button" onclick="showToast('Записаться на приём могут только пациенты', 'error')"
+                                    class="flex-1 text-center py-2 px-3 bg-sky-600 text-white text-xs font-medium rounded-lg hover:bg-sky-700 transition cursor-pointer">
+                                    Записаться
+                                </button>
+                            @else
+                                <a href="{{ route('login') }}"
+                                    class="flex-1 text-center py-2 px-3 bg-sky-600 text-white text-xs font-medium rounded-lg hover:bg-sky-700 transition">
+                                    Записаться
+                                </a>
+                            @endif
+                            <a href="{{ route('specialties.index') }}#spec-{{ $doc->specialty_id }}"
+                                class="text-xs font-medium text-sky-600 hover:underline">
+                                Подробнее →
+                            </a>
+                        </div>
                     </div>
                 </div>
-            </div>
+            @endforeach
         </div>
+        <div id="home-doctors-carousel-dots" class="med-carousel-dots"></div>
     </section>
     <section id="contacts" class="py-12 max-w-7xl mx-auto px-6">
         <div class="bg-white rounded-2xl border border-slate-200 p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
@@ -287,9 +276,10 @@
                 <h2 class="text-2xl font-bold text-slate-900">Качественная медицина ближе, чем кажется.</h2>
                 <p class="text-sm text-slate-500">Современное оборудование, внимательный персонал и комфортная
                     атмосфера.</p>
-                <a href="#contacts"
-                    class="inline-block px-4 py-2 bg-sky-600 text-white text-xs font-medium rounded-lg hover:bg-sky-700">Построить
-                    маршрут</a>
+                <button type="button" onclick="openRoutePickerModal()"
+                    class="inline-block px-4 py-2 bg-sky-600 text-white text-xs font-medium rounded-lg hover:bg-sky-700 cursor-pointer">
+                    Построить маршрут
+                </button>
             </div>
             <div class="lg:col-span-7 grid grid-cols-1 sm:grid-cols-3 gap-6">
                 <div>
@@ -318,16 +308,70 @@
         <div
             class="max-w-7xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between text-xs text-slate-500">
             <div class="flex items-center space-x-2 mb-4 sm:mb-0">
-                <span class="font-bold text-slate-900">+ МедКеа Клиника</span>
+                <span class="font-bold text-slate-900">+ МедКеа Поликлиника</span>
                 <span>• Забота о вашем здоровье</span>
             </div>
             <div class="flex space-x-6">
-                <a href="#" class="hover:text-slate-900">Политика конфиденциальности</a>
-                <a href="#" class="hover:text-slate-900">Пользовательское соглашение</a>
-                <span>© 2026 МедКеа Клиника</span>
+                <a href="{{ url('/privacy-policy-404') }}" class="hover:text-slate-900">Политика конфиденциальности</a>
+                <a href="{{ url('/terms-of-use-404') }}" class="hover:text-slate-900">Пользовательское соглашение</a>
+                <span>© 2026 МедКеа Поликлиника</span>
             </div>
         </div>
     </footer>
+
+    <div id="route-picker-modal" style="z-index: 60;"
+        class="hidden fixed inset-0 items-center justify-center p-4 bg-slate-900/50">
+        <div style="width: 100%; max-width: 420px; padding: 28px;"
+            class="bg-white rounded-2xl shadow-2xl border border-slate-200">
+            <div style="display: flex; align-items: flex-start; justify-content: space-between; padding-bottom: 16px; margin-bottom: 20px;"
+                class="border-b border-slate-100">
+                <div>
+                    <h3 class="text-lg font-bold text-slate-900">Построить маршрут</h3>
+                </div>
+                <button type="button" onclick="closeRoutePickerModal()"
+                    class="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 font-bold cursor-pointer">✕</button>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 12px;" class="text-xs">
+                <a href="https://yandex.ru/map" target="_blank" rel="noopener noreferrer"
+                    onclick="closeRoutePickerModal()" style="padding: 16px 18px;"
+                    class="group w-full flex items-center justify-between rounded-xl border border-slate-200 hover:border-sky-300 hover:bg-sky-50/40 transition">
+                    <div>
+                        <p class="font-bold text-slate-900 text-sm group-hover:text-sky-600 transition">Яндекс Карты</p>
+                        <p class="text-xs text-slate-500 mt-1">Открыть навигатор и проложить путь</p>
+                    </div>
+                    <span
+                        class="w-9 h-9 rounded-lg bg-slate-100 text-slate-400 group-hover:bg-sky-100 group-hover:text-sky-600 flex items-center justify-center transition shrink-0"
+                        style="width: 36px; height: 36px;">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                    </span>
+                </a>
+
+                <a href="https://2gis.ru" target="_blank" rel="noopener noreferrer" onclick="closeRoutePickerModal()"
+                    style="padding: 16px 18px;"
+                    class="group w-full flex items-center justify-between rounded-xl border border-slate-200 hover:border-sky-300 hover:bg-sky-50/40 transition">
+                    <div>
+                        <p class="font-bold text-slate-900 text-sm group-hover:text-sky-600 transition">2ГИС</p>
+                        <p class="text-xs text-slate-500 mt-1">Входы, парковки и общественный транспорт</p>
+                    </div>
+                    <span
+                        class="w-9 h-9 rounded-lg bg-slate-100 text-slate-400 group-hover:bg-sky-100 group-hover:text-sky-600 flex items-center justify-center transition shrink-0"
+                        style="width: 36px; height: 36px;">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round"
+                                d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7" />
+                        </svg>
+                    </span>
+                </a>
+            </div>
+        </div>
+    </div>
+
+
     @if(!auth()->check() || auth()->user()->role === 'patient')
         <div id="chat-widget" data-fetch-url="{{ route('chat.fetch') }}" data-send-url="{{ route('chat.send') }}"
             data-csrf="{{ csrf_token() }}" style="position: fixed; bottom: 24px; right: 24px; z-index: 50;">
@@ -382,6 +426,11 @@
             </button>
         </div>
     @endif
+
+    <script src="{{ asset('js/clinic.js') }}"></script>
+    <script src="{{ asset('js/custom-select.js') }}"></script>
+    <script src="{{ asset('js/carousel.js') }}"></script>
+    <script src="{{ asset('js/welcome.js') }}"></script>
 </body>
-<script src="{{ asset('js/clinic.js') }}"></script>
+
 </html>

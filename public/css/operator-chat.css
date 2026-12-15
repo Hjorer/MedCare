@@ -1,0 +1,42 @@
+.del-chat-btn {
+    position: relative;
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #64748B;
+    transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+.del-chat-btn:hover {
+    background-color: #FEE2E2;
+    color: #DC2626;
+}
+
+.del-chat-btn .icon-cross,
+.del-chat-btn .icon-trash {
+    position: absolute;
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.25s ease;
+}
+
+.del-chat-btn .icon-cross {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+}
+
+.del-chat-btn .icon-trash {
+    opacity: 0;
+    transform: rotate(-180deg) scale(0.5);
+}
+
+.del-chat-btn:hover .icon-cross {
+    opacity: 0;
+    transform: rotate(180deg) scale(0.5);
+}
+
+.del-chat-btn:hover .icon-trash {
+    opacity: 1;
+    transform: rotate(0deg) scale(1);
+}

@@ -114,3 +114,7 @@
         </div>
     </div>
 @endsection
+@push('scripts')
+    <link rel="stylesheet" href="{{ asset('css/operator-chat.css') }}">
+    <script src="{{ asset('js/operator-chat.js') }}" data-page-script="1"></script>
+@endpush

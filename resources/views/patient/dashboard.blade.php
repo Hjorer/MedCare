@@ -3,9 +3,6 @@
 @section('title', 'Мои записи')
 
 @section('content')
-<head>
-    <link rel="stylesheet" href="{{ asset('css/clinic.css') }}">
-</head>
     <div class="space-y-8">
         @if (session('status'))
             <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-700">
@@ -37,8 +34,13 @@
                             <div class="flex items-start justify-between">
                                 <div class="flex items-center gap-3">
                                     <div
-                                        class="w-11 h-11 shrink-0 rounded-full bg-slate-100 border border-slate-200 flex items-center justify-center">
-                                        <img src="{{ asset('icons/profile icon.svg') }}" alt="" class="w-5 h-5 opacity-60">
+                                        class="w-11 h-11 shrink-0 rounded-full bg-slate-100 border border-slate-200 overflow-hidden flex items-center justify-center">
+                                        @if($appointment->doctor->user->avatar_url)
+                                            <img src="{{ $appointment->doctor->user->avatar_url }}" alt=""
+                                                class="w-full h-full object-cover">
+                                        @else
+                                            <img src="{{ asset('icons/profile icon.svg') }}" alt="" class="w-5 h-5 opacity-60">
+                                        @endif
                                     </div>
                                     <div>
                                         <h4 class="font-bold text-slate-900 text-sm">{{ $appointment->doctor->user->name }}</h4>
@@ -60,8 +62,8 @@
 
                             <div class="mt-4 pt-4 border-t border-slate-100 flex items-start justify-between text-xs">
                                 <div>
-                                    <p class="font-semibold text-slate-900">
-                                        {{ \Carbon\Carbon::parse($appointment->appointment_date)->translatedFormat('D, d M Y') }}
+                                    <p class="font-semibold text-slate-900 capitalize">
+                                        {{ \Carbon\Carbon::parse($appointment->appointment_date)->locale('ru')->translatedFormat('D, d M Y') }}
                                     </p>
                                     <p class="text-slate-400 mt-1">{{ $appointment->doctor->room ?? 'Кабинет 204 • 2 этаж' }}
                                     </p>
@@ -100,6 +102,7 @@
                 @endforelse
             </div>
         </section>
+
         <section id="book" class="bg-white p-6 rounded-xl border border-slate-200">
             <div class="mb-5">
                 <h3 class="text-base font-bold text-slate-900">Записаться на прием</h3>
@@ -119,7 +122,9 @@
                     3. Дата и время
                 </div>
             </div>
-            <form action="{{ route('patient.appointments.store') }}" method="POST">
+
+            <form action="{{ route('patient.appointments.store') }}" method="POST"
+                data-booked-slots='@json($bookedSlots ?? [])'>
                 @csrf
                 <input type="hidden" name="appointment_date" id="selected-date-input"
                     value="{{ date('Y-m-d', strtotime('+1 day')) }}">
@@ -129,24 +134,26 @@
                     style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; align-items: start;">
                     <div class="space-y-4">
                         <div>
-                            <label class="block text-xs font-medium text-slate-500 mb-1.5">Специальность и услуга</label>
-                            <select name="service_id" id="service-select" onfocus="activateStep(1)"
-                                onchange="updateFee(); activateStep(1);"
+                            <label class="block text-xs font-medium text-slate-500 mb-1.5">1. Врач</label>
+                            <select name="doctor_id" id="doctor-select" required onfocus="activateStep(1)"
+                                onchange="onDoctorChange(); activateStep(1);"
                                 class="w-full rounded-xl border-slate-200 text-xs py-2.5 px-3 text-slate-800 focus:border-sky-500 focus:ring-sky-500">
-                                @foreach($services as $service)
-                                    <option value="{{ $service->id }}"
-                                        data-price="{{ number_format($service->price, 0, ',', ' ') }}">
-                                        {{ $service->specialty->name }} — {{ $service->name }}
+                                @foreach($doctors as $doctor)
+                                    <option value="{{ $doctor->id }}" data-specialty-id="{{ $doctor->specialty_id }}">
+                                        {{ $doctor->user->name }} ({{ $doctor->specialty->name }})
                                     </option>
                                 @endforeach
                             </select>
                         </div>
                         <div>
-                            <label class="block text-xs font-medium text-slate-500 mb-1.5">Врач</label>
-                            <select name="doctor_id" required onfocus="activateStep(1)" onchange="activateStep(1)"
+                            <label class="block text-xs font-medium text-slate-500 mb-1.5">2. Услуга врача</label>
+                            <select name="service_id" id="service-select" onfocus="activateStep(2)"
+                                onchange="updateFee(); activateStep(2);"
                                 class="w-full rounded-xl border-slate-200 text-xs py-2.5 px-3 text-slate-800 focus:border-sky-500 focus:ring-sky-500">
-                                @foreach($doctors as $doctor)
-                                    <option value="{{ $doctor->id }}">{{ $doctor->user->name }} ({{ $doctor->specialty->name }})
+                                @foreach($services as $service)
+                                    <option value="{{ $service->id }}" data-specialty-id="{{ $service->specialty_id }}"
+                                        data-price="{{ number_format($service->price, 0, ',', ' ') }}">
+                                        {{ $service->name }} ({{ number_format($service->price, 0, ',', ' ') }} ₽)
                                     </option>
                                 @endforeach
                             </select>
@@ -155,8 +162,9 @@
 
                     <div>
                         <div class="flex items-center justify-between mb-3">
-                            <span
-                                class="text-xs font-bold text-slate-900">{{ \Carbon\Carbon::now()->translatedFormat('F Y') }}</span>
+                            <span class="text-xs font-bold text-slate-900 capitalize">
+                                {{ \Carbon\Carbon::now()->locale('ru')->translatedFormat('F Y') }}
+                            </span>
                             <div class="flex items-center gap-3 text-xs text-slate-400">
                                 <span>‹</span>
                                 <span>›</span>
@@ -166,7 +174,7 @@
                             class="text-center">
                             @for($i = 1; $i <= 5; $i++)
                                 @php
-                                    $dayObj = \Carbon\Carbon::now()->addDays($i);
+                                    $dayObj = \Carbon\Carbon::now()->addDays($i)->locale('ru');
                                     $isFirst = ($i === 1);
                                 @endphp
                                 <div>
@@ -188,7 +196,8 @@
                         <span class="block text-xs font-bold text-slate-900 mb-3">Доступное время</span>
                         <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;">
                             @foreach(['09:30' => '09:30:00', '10:30' => '10:30:00', '11:00' => '11:00:00', '14:00' => '14:00:00', '14:30' => '14:30:00', '15:30' => '15:30:00'] as $label => $val)
-                                <button type="button" onclick="selectBookingTime(this, '{{ $val }}', '{{ $label }}')"
+                                <button type="button" data-time="{{ $val }}"
+                                    onclick="selectBookingTime(this, '{{ $val }}', '{{ $label }}')"
                                     class="time-btn py-2 px-2 rounded-xl border text-xs font-semibold transition {{ $label === '09:30' ? 'border-sky-500 bg-sky-50 text-sky-600' : 'border-slate-200 bg-white text-slate-700 hover:border-sky-300' }}">
                                     {{ $label }}
                                 </button>
@@ -205,20 +214,23 @@
                 <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between gap-4">
                     <p class="text-xs text-slate-500">
                         Выбрано: <span id="summary-date"
-                            class="font-semibold text-slate-800">{{ \Carbon\Carbon::now()->addDay()->translatedFormat('d M Y') }}</span>
+                            class="font-semibold text-slate-800">{{ \Carbon\Carbon::now()->addDay()->locale('ru')->translatedFormat('d M Y') }}</span>
                         в <span id="summary-time" class="font-semibold text-slate-800">09:30</span>
                     </p>
                     <button type="submit"
-                        class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold rounded-lg transition">
+                        class="px-5 py-2.5 bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold rounded-lg transition cursor-pointer">
                         Подтвердить запись →
                     </button>
                 </div>
             </form>
+
         </section>
+
         <section id="history" class="bg-white rounded-xl border border-slate-200 overflow-hidden">
             <div class="p-6 border-b border-slate-100 flex items-center justify-between">
                 <h3 class="text-base font-bold text-slate-900">Прошедшие визиты</h3>
-                <button type="button" onclick="window.print()" class="text-xs font-medium text-sky-600 hover:underline">
+                <button type="button" onclick="downloadMedicalHistory()"
+                    class="text-xs font-medium text-sky-600 hover:underline cursor-pointer">
                     Скачать историю ↓
                 </button>
             </div>
@@ -237,9 +249,14 @@
                     </thead>
                     <tbody class="divide-y divide-slate-100 text-xs">
                         @forelse($pastAppointments as $visit)
-                            <tr>
+                            <tr class="patient-history-row"
+                                data-date="{{ \Carbon\Carbon::parse($visit->appointment_date)->format('d.m.Y') }}"
+                                data-doctor="{{ $visit->doctor->user->name }}"
+                                data-service="{{ $visit->service->name ?? 'Консультация специалиста' }}"
+                                data-diagnosis="{{ $visit->diagnosis ?? 'Диагноз не указан' }}"
+                                data-notes="{{ $visit->notes ?? 'Клинические заметки отсутствуют.' }}">
                                 <td class="py-4 px-6 font-medium text-slate-500">
-                                    {{ \Carbon\Carbon::parse($visit->appointment_date)->translatedFormat('d M Y') }}
+                                    {{ \Carbon\Carbon::parse($visit->appointment_date)->locale('ru')->translatedFormat('d M Y') }}
                                 </td>
                                 <td class="py-4 px-6 font-bold text-slate-900">{{ $visit->doctor->user->name }}</td>
                                 <td class="py-4 px-6 text-slate-600">{{ $visit->service->name ?? 'Консультация специалиста' }}
@@ -251,6 +268,9 @@
                                     @elseif($visit->status === 'cancelled')
                                         <span
                                             class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-red-50 text-red-500">Отменен</span>
+                                    @elseif($visit->status === 'pending')
+                                        <span
+                                            class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-amber-50 text-amber-600">Ожидает</span>
                                     @else
                                         <span
                                             class="px-2.5 py-1 text-[11px] font-semibold rounded-full bg-slate-100 text-slate-600">{{ $visit->status }}</span>
@@ -258,8 +278,8 @@
                                 </td>
                                 <td class="py-4 px-6 text-right">
                                     <button type="button"
-                                        onclick="openRecordModal('{{ $visit->doctor->user->name }}', '{{ \Carbon\Carbon::parse($visit->appointment_date)->format('d.m.Y') }}', '{{ addslashes($visit->diagnosis ?? 'Диагноз не указан') }}', '{{ addslashes($visit->notes ?? 'Клинические заметки отсутствуют.') }}')"
-                                        class="font-medium text-sky-600 hover:underline">
+                                        onclick="openRecordModal('{{ addslashes($visit->doctor->user->name) }}', '{{ \Carbon\Carbon::parse($visit->appointment_date)->format('d.m.Y') }}', '{{ addslashes($visit->diagnosis ?? 'Диагноз не указан') }}', '{{ addslashes($visit->notes ?? 'Клинические заметки отсутствуют.') }}')"
+                                        class="font-medium text-sky-600 hover:underline cursor-pointer">
                                         Открыть карту
                                     </button>
                                 </td>
@@ -294,7 +314,7 @@
                     </div>
                     <button type="button"
                         onclick="document.getElementById('record-modal').classList.add('hidden'); document.getElementById('record-modal').classList.remove('flex');"
-                        class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+                        class="text-slate-400 hover:text-slate-700 font-bold cursor-pointer">✕</button>
                 </div>
                 <div class="mt-4 space-y-3 text-xs">
                     <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-100">
@@ -309,7 +329,7 @@
                 <div class="mt-5 pt-3 border-t border-slate-100 flex justify-end">
                     <button type="button"
                         onclick="document.getElementById('record-modal').classList.add('hidden'); document.getElementById('record-modal').classList.remove('flex');"
-                        class="px-4 py-2 bg-sky-600 text-white text-xs font-semibold rounded-lg hover:bg-sky-700">
+                        class="px-4 py-2 bg-sky-600 text-white text-xs font-semibold rounded-lg hover:bg-sky-700 cursor-pointer">
                         Закрыть
                     </button>
                 </div>
@@ -317,3 +337,6 @@
         </div>
     </div>
 @endsection
+@push('scripts')
+    <script src="{{ asset('js/patient-dashboard.js') }}" data-page-script="1"></script>
+@endpush

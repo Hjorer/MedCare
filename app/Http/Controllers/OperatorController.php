@@ -24,9 +24,7 @@ class OperatorController extends Controller
 
         return view('operator.dashboard', compact('appointments', 'patients', 'doctors', 'services', 'chats'));
     }
-
-
-    public function store(Request $request)
+        public function store(Request $request)
     {
         $validated = $request->validate([
             'patient_id' => 'required|exists:users,id',
@@ -36,6 +34,20 @@ class OperatorController extends Controller
             'appointment_time' => 'required',
         ]);
 
+        $isBusy = Appointment::where('doctor_id', $validated['doctor_id'])
+            ->whereDate('appointment_date', $validated['appointment_date'])
+            ->where('appointment_time', $validated['appointment_time'])
+            ->whereIn('status', ['pending', 'scheduled', 'in_progress'])
+            ->exists();
+
+        if ($isBusy) {
+            $msg = 'Это время у выбранного врача уже занято.';
+            if ($request->wantsJson()) {
+                return response()->json(['message' => $msg, 'errors' => ['appointment_time' => [$msg]]], 422);
+            }
+            return back()->withErrors(['appointment_time' => $msg]);
+        }
+
         Appointment::create([
             'patient_id' => $validated['patient_id'],
             'doctor_id' => $validated['doctor_id'],
@@ -44,6 +56,10 @@ class OperatorController extends Controller
             'appointment_time' => $validated['appointment_time'],
             'status' => 'scheduled',
         ]);
+
+        if ($request->wantsJson()) {
+            return response()->json(['ok' => true, 'message' => 'Пациент успешно записан на прием.']);
+        }
 
         return redirect()->route('operator.dashboard')->with('status', 'Пациент успешно записан на прием.');
     }

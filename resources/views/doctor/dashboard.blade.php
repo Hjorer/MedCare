@@ -109,6 +109,14 @@
                                 <p id="cv-patient" class="text-sm font-bold text-slate-900 mt-2">
                                     {{ $currentAppointment->patient?->name ?? $currentAppointment->guest_name }}
                                 </p>
+                                @if($currentAppointment->patient)
+                                    <p class="text-[11px] text-slate-400 mt-0.5">
+                                        Пол: {{ $currentAppointment->patient->gender_label }}
+                                        @if($currentAppointment->patient->age)
+                                            • Возраст: {{ $currentAppointment->patient->age }} лет
+                                        @endif
+                                    </p>
+                                @endif
                                 <p id="cv-meta" class="text-xs text-slate-400 mt-0.5">
                                     {{ \Carbon\Carbon::parse($currentAppointment->appointment_date)->format('d.m.Y') }} • Карта
                                     #МС-{{ $currentAppointment->id }}
@@ -299,3 +307,6 @@
                             class="px-5 py-2 bg-sky-600 text-white text-xs font-semibold rounded-lg hover:bg-sky-700">
                             Записать пациента
 @endsection
+                        @push('scripts')
+                            <script src="{{ asset('js/doctor-dashboard.js') }}" data-page-script="1"></script>
+                        @endpush

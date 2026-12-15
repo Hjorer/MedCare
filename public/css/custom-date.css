@@ -1,0 +1,95 @@
+.med-date-wrap {
+    position: relative;
+    width: 100%;
+}
+
+.med-date-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 0.75rem;
+    padding: 0.55rem 0.85rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #1E293B;
+    cursor: pointer;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.med-date-trigger:hover {
+    border-color: #CBD5E1;
+    background-color: #F8FAFC;
+}
+
+.med-date-wrap.open .med-date-trigger {
+    border-color: #0284C7;
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
+}
+
+.med-date-popover {
+    position: absolute;
+    left: 0;
+    top: calc(100% + 6px);
+    z-index: 75;
+    width: 272px;
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 1rem;
+    box-shadow: 0 16px 36px rgba(15, 23, 42, 0.16);
+    padding: 14px;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.med-date-wrap.open .med-date-popover {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+}
+
+.med-date-grid {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 3px;
+    text-align: center;
+}
+
+.med-date-day {
+    height: 30px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 500;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.med-date-day:hover {
+    background-color: #F0F9FF;
+    color: #0284C7;
+}
+
+.med-date-day.other-month {
+    color: #CBD5E1;
+}
+
+.med-date-day.selected {
+    background-color: #0284C7;
+    color: #FFFFFF;
+    font-weight: 700;
+}
+
+.med-date-day.today:not(.selected) {
+    border: 1px solid #7DD3FC;
+    color: #0284C7;
+    font-weight: 700;
+}

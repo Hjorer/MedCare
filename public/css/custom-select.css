@@ -1,0 +1,117 @@
+.med-select-wrap {
+    position: relative;
+    display: inline-block;
+    min-width: 180px;
+    width: 100%;
+    max-width: 100%;
+}
+
+.flex > .med-select-wrap {
+    width: auto;
+    min-width: 190px;
+    flex-shrink: 0;
+}
+
+.med-select-trigger {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 0.75rem;
+    padding: 0.55rem 0.85rem;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #1E293B;
+    cursor: pointer;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
+}
+
+.med-select-trigger:hover {
+    border-color: #CBD5E1;
+    background-color: #F8FAFC;
+}
+
+.med-select-wrap.open .med-select-trigger {
+    border-color: #0284C7;
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.12);
+    background-color: #FFFFFF;
+}
+
+.med-select-arrow {
+    width: 14px;
+    height: 14px;
+    color: #64748B;
+    flex-shrink: 0;
+    transition: transform 0.22s ease;
+}
+
+.med-select-wrap.open .med-select-arrow {
+    transform: rotate(180deg);
+    color: #0284C7;
+}
+
+.med-select-menu {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 55;
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 0.85rem;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.12);
+    max-height: 220px;
+    overflow-y: auto;
+    padding: 4px;
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.med-select-wrap.open .med-select-menu {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+    pointer-events: auto;
+}
+
+.med-select-option {
+    width: 100%;
+    text-align: left;
+    padding: 8px 12px;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #334155;
+    border-radius: 0.55rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.med-select-option:hover {
+    background-color: #F0F9FF;
+    color: #0284C7;
+}
+
+.med-select-option.selected {
+    background-color: #E0F2FE;
+    color: #0369A1;
+    font-weight: 600;
+}
+td .med-select-wrap {
+    min-width: 125px;
+    max-width: 145px;
+}
+
+td .med-select-trigger {
+    padding: 0.42rem 0.65rem;
+}
+#users .overflow-x-auto {
+    overflow: visible !important;
+}
