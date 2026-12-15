@@ -3,7 +3,7 @@
 @section('title', 'Расписание на день')
 
 @section('content')
-    <div class="space-y-8">
+    <div id="doctor-dashboard-root" class="space-y-8">
         @if (session('status'))
             <div class="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-sm font-medium text-emerald-700">
                 {{ session('status') }}
@@ -120,24 +120,20 @@
                         </div>
 
                         <form id="doctor-notes-form" action="{{ route('doctor.appointments.update', $currentAppointment) }}"
-                            method="POST" data-visit-id="{{ $currentAppointment->id }}"
-                            onsubmit="submitDoctorNotes(event, '{{ csrf_token() }}')" class="space-y-4">
+                            method="POST" data-visit-id="{{ $currentAppointment->id }}" novalidate class="space-y-4">
                             @csrf
                             @method('PATCH')
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1.5">Диагноз или код по
                                     МКБ-10</label>
-                                <input type="text" id="cv-diagnosis" name="diagnosis"
-                                    value="{{ $currentAppointment->diagnosis }}" required
-                                    placeholder="Введите диагноз или код МКБ-10"
+                                <input type="text" id="cv-diagnosis" name="diagnosis" value=""
                                     class="w-full rounded-xl border-slate-200 text-xs py-2.5 px-3.5 focus:border-sky-500 focus:ring-sky-500">
                             </div>
 
                             <div>
                                 <label class="block text-xs font-semibold text-slate-700 mb-1.5">Клинические заметки</label>
                                 <textarea id="cv-notes" name="notes" rows="4"
-                                    placeholder="Добавьте симптомы, результаты осмотра и план лечения..."
-                                    class="w-full rounded-xl border-slate-200 text-xs p-3.5 focus:border-sky-500 focus:ring-sky-500">{{ $currentAppointment->notes }}</textarea>
+                                    class="w-full rounded-xl border-slate-200 text-xs p-3.5 focus:border-sky-500 focus:ring-sky-500"></textarea>
                             </div>
 
                             <div class="pt-2 flex items-center justify-between">
@@ -148,6 +144,7 @@
                                 </button>
                             </div>
                         </form>
+
                     </div>
                 @else
                     <div class="py-16 text-center">
@@ -164,7 +161,7 @@
                     <p class="text-xs text-slate-400 mt-0.5">Активные визиты на прием</p>
                 </div>
                 <div class="flex items-center gap-3">
-                    <select id="status-filter" onchange="filterQueue(this.value)" style="padding-right: 32px;"
+                    <select id="status-filter" style="padding-right: 32px;"
                         class="text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg px-3 py-2 focus:ring-sky-500 focus:border-sky-500">
                         <option value="all">Все активные</option>
                         <option value="scheduled">Запланирован</option>
@@ -188,8 +185,13 @@
                     <tbody id="doctor-queue-tbody" class="divide-y divide-slate-100 text-xs">
                         @forelse($appointments as $row)
                             @php
-                                $selectStyle = $row->status === 'in_progress' ? 'bg-sky-50 text-sky-600' : 'bg-slate-100 text-slate-700';
                                 $actionLabel = $row->status === 'in_progress' ? 'Добавить заметки →' : 'Открыть прием →';
+                                $selectInline = match ($row->status) {
+                                    'completed' => 'background-color: #ECFDF5; color: #059669;',
+                                    'in_progress' => 'background-color: #F0F9FF; color: #0284C7;',
+                                    'no_show' => 'background-color: #FEF2F2; color: #DC2626;',
+                                    default => 'background-color: #F1F5F9; color: #334155;',
+                                };
                             @endphp
                             <tr id="queue-row-{{ $row->id }}" class="queue-row" data-status="{{ $row->status }}">
                                 <td class="py-4 px-6 font-medium text-slate-500">
@@ -203,18 +205,9 @@
                                 </td>
                                 <td class="py-4 px-6 text-slate-600">{{ $row->service->name ?? 'Консультация' }}</td>
                                 <td class="py-4 px-6">
-                                    @php
-                                        $selectInline = match ($row->status) {
-                                            'completed' => 'background-color: #ECFDF5; color: #059669;',
-                                            'in_progress' => 'background-color: #F0F9FF; color: #0284C7;',
-                                            'no_show' => 'background-color: #FEF2F2; color: #DC2626;',
-                                            default => 'background-color: #F1F5F9; color: #334155;',
-                                        };
-                                    @endphp
-                                    <select
-                                        onchange="ajaxDoctorStatus(this, {{ $row->id }}, '{{ route('doctor.appointments.update', $row) }}', '{{ csrf_token() }}')"
-                                        style="padding-right: 28px; {{ $selectInline }}"
-                                        class="text-[11px] font-semibold rounded-lg pl-3 py-1.5 border-none focus:ring-sky-500">
+                                    <select data-status-url="{{ route('doctor.appointments.update', $row) }}"
+                                        data-csrf="{{ csrf_token() }}" style="padding-right: 28px; {{ $selectInline }}"
+                                        class="doctor-status-select text-[11px] font-semibold rounded-lg pl-3 py-1.5 border-none focus:ring-sky-500">
                                         <option value="scheduled" {{ $row->status === 'scheduled' ? 'selected' : '' }}>
                                             Запланирован</option>
                                         <option value="in_progress" {{ $row->status === 'in_progress' ? 'selected' : '' }}>Идет
@@ -223,11 +216,10 @@
                                         </option>
                                         <option value="no_show" {{ $row->status === 'no_show' ? 'selected' : '' }}>Неявка</option>
                                     </select>
-
                                 </td>
                                 <td class="py-4 px-6 text-right">
                                     <a href="{{ route('doctor.dashboard', ['appointment_id' => $row->id]) }}"
-                                        class="font-medium text-sky-600 hover:underline">
+                                        class="doctor-open-visit font-medium text-sky-600 hover:underline">
                                         {{ $actionLabel }}
                                     </a>
                                 </td>
@@ -242,6 +234,7 @@
                 </table>
             </div>
         </section>
+
         <div id="doctor-add-modal" style="margin-top: 0; top: 0; left: 0; right: 0; bottom: 0;"
             class="hidden fixed inset-0 z-50 items-center justify-center p-4 bg-slate-900/50">
             <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md p-6">
@@ -255,7 +248,8 @@
                         class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
                 </div>
 
-                <form action="{{ route('doctor.appointments.store') }}" method="POST" class="mt-4 space-y-4">
+                <form id="doctor-add-form" action="{{ route('doctor.appointments.store') }}" method="POST"
+                    class="mt-4 space-y-4">
                     @csrf
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1">Пациент</label>
@@ -304,10 +298,4 @@
                         <button type="submit"
                             class="px-5 py-2 bg-sky-600 text-white text-xs font-semibold rounded-lg hover:bg-sky-700">
                             Записать пациента
-                        </button>
-                    </div>
-                </form>
-            </div>
-        </div>
-    </div>
 @endsection

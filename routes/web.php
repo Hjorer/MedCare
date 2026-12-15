@@ -100,4 +100,33 @@ Route::delete('/operator/chat/{sessionId}', [ChatController::class, 'destroySess
 Route::post('/operator/chat/{sessionId}', [ChatController::class, 'destroySession'])
     ->middleware(['auth', 'role:operator'])
     ->name('operator.chat.destroy');
+Route::middleware('auth')->group(function () {
+    Route::get('/profile', function () {
+        return view('profile.edit');
+    })->name('profile.edit');
+
+    Route::patch('/profile', function (\Illuminate\Http\Request $request) {
+        $user = $request->user();
+
+        $validated = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'email' => [
+                'required',
+                'string',
+                'email',
+                'max:255',
+                \Illuminate\Validation\Rule::unique('users')->ignore($user->id),
+            ],
+        ]);
+
+        $user->update($validated);
+
+        if ($request->wantsJson()) {
+            return response()->json(['ok' => true, 'user' => $user]);
+        }
+
+        return back()->with('status', 'Профиль обновлён.');
+    })->name('profile.update');
+});
+
 require __DIR__ . '/auth.php';

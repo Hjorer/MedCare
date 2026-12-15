@@ -182,15 +182,6 @@
             <header
                 class="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 sm:px-8 gap-4">
                 <h1 class="text-lg font-semibold text-slate-800 truncate">@yield('title', 'Панель управления')</h1>
-
-                <div
-                    class="hidden md:flex items-center bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5 w-72">
-                    <img src="{{ asset('icons/search icon.svg') }}" alt="" class="w-4 h-4 opacity-50 mr-2">
-                    <input type="text" placeholder="Поиск по системе..." onfocus="this.placeholder = ''"
-                        onblur="if(this.value === '') this.placeholder = 'Поиск по системе...'"
-                        class="bg-transparent border-none text-xs text-slate-700 placeholder-slate-400 focus:ring-0 w-full p-0">
-                </div>
-
                 <div class="flex items-center gap-5 shrink-0">
                     <button type="button"
                         class="relative p-1.5 text-slate-500 hover:text-slate-800 rounded-lg hover:bg-slate-50">
@@ -214,7 +205,7 @@
             </main>
         </div>
     </div>
+    <script src="{{ asset('js/clinic.js') }}"></script>
 </body>
-<script src="{{ asset('js/clinic.js') }}"></script>
 
 </html>

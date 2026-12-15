@@ -7,7 +7,6 @@
     <title>МедКеа Клиника</title>
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <link rel="stylesheet" href="{{ asset('css/clinic.css') }}">
-    <link rel="stylesheet" href="{{ asset('css/clinic.css') }}">
 </head>
 
 <body x-data="{ bookingModal: false }" @keydown.escape.window="bookingModal = false"
